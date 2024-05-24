@@ -4,6 +4,7 @@
 
 #include <linux/types.h>
 #include <linux/mm_types.h>
+#include <linux/deepin_kabi.h>
 
 struct lruvec;
 
@@ -21,7 +22,7 @@ struct zswap_lruvec_state {
 	 * LRU active/protected and not written them back, we would not have had to
 	 * swapped them in.
 	 */
-	atomic_long_t nr_disk_swapins;
+	atomic_long_t DEEPIN_KABI_RENAME(nr_zswap_protected, nr_disk_swapins);
 };
 
 unsigned long zswap_total_pages(void);
