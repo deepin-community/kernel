@@ -336,6 +336,7 @@ struct swap_info_struct {
 					 * list.
 					 */
 	struct work_struct discard_work; /* discard worker */
+	struct work_struct reclaim_work; /* reclaim worker */
 	struct list_head discard_clusters; /* discard clusters list */
 	DEEPIN_KABI_USE(1, unsigned long *zeromap)
 	DEEPIN_KABI_RESERVE(2)
