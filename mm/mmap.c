@@ -407,7 +407,7 @@ static int vma_link(struct mm_struct *mm, struct vm_area_struct *vma)
 
 	vma_start_write(vma);
 
-	vma_iter_store(&vmi, vma);
+	vma_iter_store_new(&vmi, vma);
 
 	if (vma->vm_file) {
 		mapping = vma->vm_file->f_mapping;
@@ -533,7 +533,7 @@ static inline void vma_complete(struct vma_prepare *vp,
 		 * us to insert it before dropping the locks
 		 * (it may either follow vma or precede it).
 		 */
-		vma_iter_store(vmi, vp->insert);
+		vma_iter_store_new(vmi, vp->insert);
 		mm->map_count++;
 	}
 
@@ -667,7 +667,7 @@ int vma_expand(struct vma_iterator *vmi, struct vm_area_struct *vma,
 	vma->vm_start = start;
 	vma->vm_end = end;
 	vma->vm_pgoff = pgoff;
-	vma_iter_store(vmi, vma);
+	vma_iter_store_overwrite(vmi, vma);
 
 	vma_complete(&vp, vmi, vma->vm_mm);
 	return 0;
@@ -1025,14 +1025,14 @@ static struct vm_area_struct
 	vma->vm_pgoff = vma_pgoff;
 
 	if (vma_expanded)
-		vma_iter_store(vmi, vma);
+		vma_iter_store_overwrite(vmi, vma);
 
 	if (adj_start) {
 		adjust->vm_start += adj_start;
 		adjust->vm_pgoff += adj_start >> PAGE_SHIFT;
 		if (adj_start < 0) {
 			WARN_ON(vma_expanded);
-			vma_iter_store(vmi, next);
+			vma_iter_store_overwrite(vmi, next);
 		}
 	}
 
@@ -2963,7 +2963,7 @@ cannot_expand:
 
 	/* Lock the VMA since it is modified after insertion into VMA tree */
 	vma_start_write(vma);
-	vma_iter_store(&vmi, vma);
+	vma_iter_store_new(&vmi, vma);
 	mm->map_count++;
 	if (vma->vm_file) {
 		i_mmap_lock_write(vma->vm_file->f_mapping);
@@ -3294,7 +3294,7 @@ static int do_brk_flags(struct vma_iterator *vmi, struct vm_area_struct *vma,
 		vma_adjust_trans_huge(vma, vma->vm_start, addr + len, 0);
 		vma->vm_end = addr + len;
 		vm_flags_set(vma, VM_SOFTDIRTY);
-		vma_iter_store(vmi, vma);
+		vma_iter_store_overwrite(vmi, vma);
 
 		vma_complete(&vp, vmi, mm);
 		khugepaged_enter_vma(vma, flags);
