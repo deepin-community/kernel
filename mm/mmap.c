@@ -554,7 +554,7 @@ static inline void vma_complete(struct vma_prepare *vp,
 
 	if (vp->remove) {
 again:
-		vma_mark_detached(vp->remove, true);
+		vma_mark_detached(vp->remove);
 		if (vp->file) {
 			uprobe_munmap(vp->remove, vp->remove->vm_start,
 				      vp->remove->vm_end);
@@ -2632,7 +2632,7 @@ do_vmi_align_munmap(struct vma_iterator *vmi, struct vm_area_struct *vma,
 		error = mas_store_gfp(&mas_detach, next, GFP_KERNEL);
 		if (error)
 			goto munmap_gather_failed;
-		vma_mark_detached(next, true);
+		vma_mark_detached(next);
 		if (next->vm_flags & VM_LOCKED)
 			locked_vm += vma_pages(next);
 
@@ -2726,7 +2726,7 @@ munmap_gather_failed:
 end_split_failed:
 	mas_set(&mas_detach, 0);
 	mas_for_each(&mas_detach, next, end)
-		vma_mark_detached(next, false);
+		vma_mark_attached(next);
 
 	__mt_destroy(&mt_detach);
 start_split_failed:
