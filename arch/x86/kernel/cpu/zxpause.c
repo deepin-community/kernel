@@ -86,13 +86,17 @@ static int zxpause_cpu_offline(unsigned int cpu)
  * trust the firmware nor does it matter if the same value is written
  * again.
  */
-static void zxpause_syscore_resume(void)
+static void zxpause_syscore_resume(void *data)
 {
 	zxpause_update_control_msr(NULL);
 }
 
-static struct syscore_ops zxpause_syscore_ops = {
+static const struct syscore_ops zxpause_syscore_ops = {
 	.resume	= zxpause_syscore_resume,
+};
+
+static struct syscore zxpause_syscore = {
+	.ops = &zxpause_syscore_ops,
 };
 
 /* sysfs interface */
@@ -226,7 +230,7 @@ static int __init zxpause_init(void)
 		return ret;
 	}
 
-	register_syscore_ops(&zxpause_syscore_ops);
+	register_syscore(&zxpause_syscore);
 
 	/*
 	 * Add zxpause control interface. Ignore failure, so at least the
