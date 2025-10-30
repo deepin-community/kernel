@@ -571,9 +571,14 @@ static void ast_primary_plane_helper_atomic_update(struct drm_plane *plane,
 		ast_plane->offset = drm_gem_vram_offset(gbo);
 		ast_set_start_address_crt1(ast, (u32)ast_plane->offset);
 	} else {
-		drm_atomic_helper_damage_iter_init(&iter, old_plane_state, plane_state);
-		drm_atomic_for_each_plane_damage(&iter, &damage) {
-			ast_handle_damage(ast_plane, shadow_plane_state->data, fb, &damage);
+		/* if the buffer comes from another device */
+		if (drm_gem_fb_begin_cpu_access(fb, DMA_FROM_DEVICE) == 0) {
+			drm_atomic_helper_damage_iter_init(&iter, old_plane_state, plane_state);
+			drm_atomic_for_each_plane_damage(&iter, &damage) {
+				ast_handle_damage(ast_plane, shadow_plane_state->data, fb, &damage);
+			}
+
+			drm_gem_fb_end_cpu_access(fb, DMA_FROM_DEVICE);
 		}
 	}
 
