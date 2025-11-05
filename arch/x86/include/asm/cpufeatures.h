@@ -514,6 +514,7 @@
 
 /* VIA/Cyrix/Centaur-defined CPU features, CPUID level 0xC0000006, word 22 */
 #define X86_FEATURE_ZXPAUSE            (22*32+ 0) /* ZHAOXIN ZXPAUSE */
+#define X86_FEATURE_TSA_FILL_NO		(21*32+17) /* AMD CPU not vulnerable to TSA-FILL */
 
 /*
  * BUG word(s)
