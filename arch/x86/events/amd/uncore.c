@@ -577,17 +577,12 @@ static int amd_uncore_df_event_init(struct perf_event *event)
 	u64 event_mask;
 	int ret = amd_uncore_event_init(event);
 
-	if (ret)
-		return ret;
-
-	if (pmu_version >= 2) {
-		hwc->config = event->attr.config &
-			      AMD64_PERFMON_V2_RAW_EVENT_MASK_NB;
-		return 0;
-	}
+	hwc->config = event->attr.config &
+		      (pmu_version >= 2 ? AMD64_PERFMON_V2_RAW_EVENT_MASK_NB :
+					  AMD64_RAW_EVENT_MASK_NB);
 
 	if (boot_cpu_data.x86_vendor == X86_VENDOR_HYGON &&
-	    boot_cpu_data.x86 == 0x18) {
+	    boot_cpu_data.x86 == 0x18 && pmu_version < 2) {
 		event_mask = HYGON_F18H_RAW_EVENT_MASK_NB;
 		if (boot_cpu_data.x86_model == 0x4 ||
 		    boot_cpu_data.x86_model == 0x5)
@@ -600,7 +595,7 @@ static int amd_uncore_df_event_init(struct perf_event *event)
 		hwc->config = event->attr.config & event_mask;
 	}
 
-	return 0;
+	return ret;
 }
 
 static int amd_uncore_df_add(struct perf_event *event, int flags)
