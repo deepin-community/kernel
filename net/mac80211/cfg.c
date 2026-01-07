@@ -618,11 +618,12 @@ static int ieee80211_set_tx(struct ieee80211_sub_if_data *sdata,
 	return ret;
 }
 
-static int ieee80211_add_key(struct wiphy *wiphy, struct net_device *dev,
-			     int link_id, u8 key_idx, bool pairwise,
-			     const u8 *mac_addr, struct key_params *params)
+static int ieee80211_add_key_wdev(struct wiphy *wiphy,
+				  struct wireless_dev *wdev,
+				  int link_id, u8 key_idx, bool pairwise,
+				  const u8 *mac_addr, struct key_params *params)
 {
-	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	struct ieee80211_sub_if_data *sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 	struct ieee80211_link_data *link =
 		ieee80211_link_or_deflink(sdata, link_id, false);
 	struct ieee80211_local *local = sdata->local;
@@ -734,6 +735,14 @@ static int ieee80211_add_key(struct wiphy *wiphy, struct net_device *dev,
 	return err;
 }
 
+static int ieee80211_add_key(struct wiphy *wiphy, struct net_device *dev,
+			     int link_id, u8 key_idx, bool pairwise,
+			     const u8 *mac_addr, struct key_params *params)
+{
+	return ieee80211_add_key_wdev(wiphy, dev->ieee80211_ptr, link_id,
+				      key_idx, pairwise, mac_addr, params);
+}
+
 static struct ieee80211_key *
 ieee80211_lookup_key(struct ieee80211_sub_if_data *sdata, int link_id,
 		     u8 key_idx, bool pairwise, const u8 *mac_addr)
@@ -793,11 +802,12 @@ ieee80211_lookup_key(struct ieee80211_sub_if_data *sdata, int link_id,
 	return NULL;
 }
 
-static int ieee80211_del_key(struct wiphy *wiphy, struct net_device *dev,
-			     int link_id, u8 key_idx, bool pairwise,
-			     const u8 *mac_addr)
+static int ieee80211_del_key_wdev(struct wiphy *wiphy,
+				  struct wireless_dev *wdev,
+				  int link_id, u8 key_idx, bool pairwise,
+				  const u8 *mac_addr)
 {
-	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	struct ieee80211_sub_if_data *sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 	struct ieee80211_local *local = sdata->local;
 	struct ieee80211_key *key;
 
@@ -812,7 +822,16 @@ static int ieee80211_del_key(struct wiphy *wiphy, struct net_device *dev,
 	return 0;
 }
 
-static int ieee80211_get_key(struct wiphy *wiphy, struct net_device *dev,
+static int ieee80211_del_key(struct wiphy *wiphy, struct net_device *dev,
+			     int link_id, u8 key_idx, bool pairwise,
+			     const u8 *mac_addr)
+{
+	return ieee80211_del_key_wdev(wiphy, dev->ieee80211_ptr, link_id,
+				      key_idx, pairwise, mac_addr);
+}
+
+static int ieee80211_get_key_wdev(struct wiphy *wiphy,
+				  struct wireless_dev *wdev,
 			     int link_id, u8 key_idx, bool pairwise,
 			     const u8 *mac_addr, void *cookie,
 			     void (*callback)(void *cookie,
@@ -828,7 +847,7 @@ static int ieee80211_get_key(struct wiphy *wiphy, struct net_device *dev,
 	int err = -ENOENT;
 	struct ieee80211_key_seq kseq = {};
 
-	sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 
 	rcu_read_lock();
 
@@ -914,6 +933,17 @@ static int ieee80211_get_key(struct wiphy *wiphy, struct net_device *dev,
 	return err;
 }
 
+static int ieee80211_get_key(struct wiphy *wiphy, struct net_device *dev,
+			     int link_id, u8 key_idx, bool pairwise,
+			     const u8 *mac_addr, void *cookie,
+			     void (*callback)(void *cookie,
+					      struct key_params *params))
+{
+	return ieee80211_get_key_wdev(wiphy, dev->ieee80211_ptr, link_id,
+				      key_idx, pairwise, mac_addr, cookie,
+				      callback);
+}
+
 static int ieee80211_config_default_key(struct wiphy *wiphy,
 					struct net_device *dev,
 					int link_id, u8 key_idx, bool uni,
@@ -931,11 +961,11 @@ static int ieee80211_config_default_key(struct wiphy *wiphy,
 	return 0;
 }
 
-static int ieee80211_config_default_mgmt_key(struct wiphy *wiphy,
-					     struct net_device *dev,
-					     int link_id, u8 key_idx)
+static int ieee80211_config_default_mgmt_key_wdev(struct wiphy *wiphy,
+						  struct wireless_dev *wdev,
+						  int link_id, u8 key_idx)
 {
-	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	struct ieee80211_sub_if_data *sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 	struct ieee80211_link_data *link =
 		ieee80211_link_or_deflink(sdata, link_id, true);
 
@@ -947,11 +977,20 @@ static int ieee80211_config_default_mgmt_key(struct wiphy *wiphy,
 	return 0;
 }
 
-static int ieee80211_config_default_beacon_key(struct wiphy *wiphy,
-					       struct net_device *dev,
-					       int link_id, u8 key_idx)
+static int ieee80211_config_default_mgmt_key(struct wiphy *wiphy,
+					     struct net_device *dev,
+					     int link_id, u8 key_idx)
 {
-	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	return ieee80211_config_default_mgmt_key_wdev(wiphy,
+						      dev->ieee80211_ptr,
+						      link_id, key_idx);
+}
+
+static int ieee80211_config_default_beacon_key_wdev(struct wiphy *wiphy,
+						    struct wireless_dev *wdev,
+						    int link_id, u8 key_idx)
+{
+	struct ieee80211_sub_if_data *sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 	struct ieee80211_link_data *link =
 		ieee80211_link_or_deflink(sdata, link_id, true);
 
@@ -961,6 +1000,15 @@ static int ieee80211_config_default_beacon_key(struct wiphy *wiphy,
 	ieee80211_set_default_beacon_key(link, key_idx);
 
 	return 0;
+}
+
+static int ieee80211_config_default_beacon_key(struct wiphy *wiphy,
+					       struct net_device *dev,
+					       int link_id, u8 key_idx)
+{
+	return ieee80211_config_default_beacon_key_wdev(wiphy,
+							dev->ieee80211_ptr,
+							link_id, key_idx);
 }
 
 void sta_set_rate_info_tx(struct sta_info *sta,
@@ -5765,6 +5813,11 @@ const struct cfg80211_wdev_ops mac80211_wdev_ops = {
 	.change_station = ieee80211_change_station_wdev,
 	.get_station = ieee80211_get_station_wdev,
 	.dump_station = ieee80211_dump_station_wdev,
+	.add_key = ieee80211_add_key_wdev,
+	.get_key = ieee80211_get_key_wdev,
+	.del_key = ieee80211_del_key_wdev,
+	.set_default_mgmt_key = ieee80211_config_default_mgmt_key_wdev,
+	.set_default_beacon_key = ieee80211_config_default_beacon_key_wdev,
 };
 
 const struct cfg80211_ops mac80211_config_ops = {

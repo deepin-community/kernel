@@ -247,6 +247,121 @@ static inline int rdev_dump_station(struct cfg80211_registered_device *rdev,
 	return ret;
 }
 
+static inline int rdev_add_key_wdev(struct cfg80211_registered_device *rdev,
+				    struct wireless_dev *wdev, int link_id,
+				    u8 key_index, bool pairwise, const u8 *mac_addr,
+				    struct key_params *params)
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->add_key) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_add_key(rdev, wdev->netdev, link_id, key_index,
+				    pairwise, mac_addr, params);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_add_key(&rdev->wiphy, wdev->netdev, link_id,
+				   key_index, pairwise, mac_addr, params->mode);
+	ret = rdev->wdev_ops->add_key(&rdev->wiphy, wdev, link_id, key_index,
+				      pairwise, mac_addr, params);
+	trace_rdev_return_int(&rdev->wiphy, ret);
+	return ret;
+}
+
+static inline int
+rdev_get_key_wdev(struct cfg80211_registered_device *rdev,
+		  struct wireless_dev *wdev, int link_id, u8 key_index,
+		  bool pairwise, const u8 *mac_addr, void *cookie,
+		  void (*callback)(void *cookie, struct key_params *params))
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->get_key) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_get_key(rdev, wdev->netdev, link_id, key_index,
+				    pairwise, mac_addr, cookie, callback);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_get_key(&rdev->wiphy, wdev->netdev, link_id,
+				   key_index, pairwise, mac_addr);
+	ret = rdev->wdev_ops->get_key(&rdev->wiphy, wdev, link_id, key_index,
+				      pairwise, mac_addr, cookie, callback);
+	trace_rdev_return_int(&rdev->wiphy, ret);
+	return ret;
+}
+
+static inline int rdev_del_key_wdev(struct cfg80211_registered_device *rdev,
+				    struct wireless_dev *wdev, int link_id,
+				    u8 key_index, bool pairwise, const u8 *mac_addr)
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->del_key) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_del_key(rdev, wdev->netdev, link_id, key_index,
+				    pairwise, mac_addr);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_del_key(&rdev->wiphy, wdev->netdev, link_id,
+				   key_index, pairwise, mac_addr);
+	ret = rdev->wdev_ops->del_key(&rdev->wiphy, wdev, link_id, key_index,
+				      pairwise, mac_addr);
+	trace_rdev_return_int(&rdev->wiphy, ret);
+	return ret;
+}
+
+static inline int
+rdev_set_default_mgmt_key_wdev(struct cfg80211_registered_device *rdev,
+			       struct wireless_dev *wdev, int link_id,
+			       u8 key_index)
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->set_default_mgmt_key) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_set_default_mgmt_key(rdev, wdev->netdev, link_id,
+						 key_index);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_set_default_mgmt_key(&rdev->wiphy, wdev->netdev,
+						link_id, key_index);
+	ret = rdev->wdev_ops->set_default_mgmt_key(&rdev->wiphy, wdev, link_id,
+						   key_index);
+	trace_rdev_return_int(&rdev->wiphy, ret);
+	return ret;
+}
+
+static inline int
+rdev_set_default_beacon_key_wdev(struct cfg80211_registered_device *rdev,
+				 struct wireless_dev *wdev, int link_id,
+				 u8 key_index)
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->set_default_beacon_key) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_set_default_beacon_key(rdev, wdev->netdev, link_id,
+						   key_index);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_set_default_beacon_key(&rdev->wiphy, wdev->netdev,
+						  link_id, key_index);
+	ret = rdev->wdev_ops->set_default_beacon_key(&rdev->wiphy, wdev,
+						     link_id, key_index);
+	trace_rdev_return_int(&rdev->wiphy, ret);
+	return ret;
+}
+
 static inline int
 rdev_add_station_wdev(struct cfg80211_registered_device *rdev,
 		      struct wireless_dev *wdev, u8 *mac,

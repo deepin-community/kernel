@@ -5111,6 +5111,23 @@ struct cfg80211_wdev_ops {
 			   const u8 *mac, struct station_info *sinfo);
 	int (*dump_station)(struct wiphy *wiphy, struct wireless_dev *wdev,
 			    int idx, u8 *mac, struct station_info *sinfo);
+
+	int (*add_key)(struct wiphy *wiphy, struct wireless_dev *wdev,
+		       int link_id, u8 key_index, bool pairwise,
+		       const u8 *mac_addr, struct key_params *params);
+	int (*get_key)(struct wiphy *wiphy, struct wireless_dev *wdev,
+		       int link_id, u8 key_index, bool pairwise,
+		       const u8 *mac_addr, void *cookie,
+		       void (*callback)(void *cookie, struct key_params *params));
+	int (*del_key)(struct wiphy *wiphy, struct wireless_dev *wdev,
+		       int link_id, u8 key_index, bool pairwise,
+		       const u8 *mac_addr);
+	int (*set_default_mgmt_key)(struct wiphy *wiphy,
+				    struct wireless_dev *wdev, int link_id,
+				    u8 key_index);
+	int (*set_default_beacon_key)(struct wiphy *wiphy,
+				      struct wireless_dev *wdev, int link_id,
+				      u8 key_index);
 };
 
 void cfg80211_set_wdev_ops(struct wiphy *wiphy,
