@@ -37,6 +37,7 @@
 #include "drop.h"
 
 extern const struct cfg80211_ops mac80211_config_ops;
+extern const struct cfg80211_wdev_ops mac80211_wdev_ops;
 
 struct ieee80211_local;
 struct ieee80211_mesh_fast_tx;

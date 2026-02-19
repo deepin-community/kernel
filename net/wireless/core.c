@@ -883,6 +883,13 @@ static bool wiphy_cipher_suites_valid(const struct wiphy *wiphy)
 	return true;
 }
 
+void cfg80211_set_wdev_ops(struct wiphy *wiphy,
+			   const struct cfg80211_wdev_ops *ops)
+{
+	wiphy_to_rdev(wiphy)->wdev_ops = ops;
+}
+EXPORT_SYMBOL_GPL(cfg80211_set_wdev_ops);
+
 int wiphy_register(struct wiphy *wiphy)
 {
 	struct cfg80211_registered_device *rdev = wiphy_to_rdev(wiphy);

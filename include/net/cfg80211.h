@@ -5100,6 +5100,22 @@ struct mgmt_frame_regs {
  *	cfg80211_mlo_reconf_add_done() the bss pointer must be given for each
  *	link for which MLO reconfiguration 'add' operation was requested.
  */
+struct cfg80211_wdev_ops {
+	int (*add_station)(struct wiphy *wiphy, struct wireless_dev *wdev,
+			   const u8 *mac, struct station_parameters *params);
+	int (*del_station)(struct wiphy *wiphy, struct wireless_dev *wdev,
+			   struct station_del_parameters *params);
+	int (*change_station)(struct wiphy *wiphy, struct wireless_dev *wdev,
+			      const u8 *mac, struct station_parameters *params);
+	int (*get_station)(struct wiphy *wiphy, struct wireless_dev *wdev,
+			   const u8 *mac, struct station_info *sinfo);
+	int (*dump_station)(struct wiphy *wiphy, struct wireless_dev *wdev,
+			    int idx, u8 *mac, struct station_info *sinfo);
+};
+
+void cfg80211_set_wdev_ops(struct wiphy *wiphy,
+			   const struct cfg80211_wdev_ops *ops);
+
 struct cfg80211_ops {
 	int	(*suspend)(struct wiphy *wiphy, struct cfg80211_wowlan *wow);
 	int	(*resume)(struct wiphy *wiphy);
@@ -9156,6 +9172,8 @@ static inline void cfg80211_sinfo_release_content(struct station_info *sinfo)
  */
 void cfg80211_new_sta(struct net_device *dev, const u8 *mac_addr,
 		      struct station_info *sinfo, gfp_t gfp);
+void cfg80211_new_sta_wdev(struct wireless_dev *wdev, const u8 *mac_addr,
+			   struct station_info *sinfo, gfp_t gfp);
 
 /**
  * cfg80211_del_sta_sinfo - notify userspace about deletion of a station
@@ -9166,6 +9184,9 @@ void cfg80211_new_sta(struct net_device *dev, const u8 *mac_addr,
  */
 void cfg80211_del_sta_sinfo(struct net_device *dev, const u8 *mac_addr,
 			    struct station_info *sinfo, gfp_t gfp);
+void cfg80211_del_sta_sinfo_wdev(struct wireless_dev *wdev,
+				 const u8 *mac_addr,
+				 struct station_info *sinfo, gfp_t gfp);
 
 /**
  * cfg80211_del_sta - notify userspace about deletion of a station

@@ -995,10 +995,12 @@ void sta_set_rate_info_tx(struct sta_info *sta,
 		rinfo->flags |= RATE_INFO_FLAGS_SHORT_GI;
 }
 
-static int ieee80211_dump_station(struct wiphy *wiphy, struct net_device *dev,
-				  int idx, u8 *mac, struct station_info *sinfo)
+static int ieee80211_dump_station_wdev(struct wiphy *wiphy,
+				       struct wireless_dev *wdev,
+				       int idx, u8 *mac,
+				       struct station_info *sinfo)
 {
-	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	struct ieee80211_sub_if_data *sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 	struct ieee80211_local *local = sdata->local;
 	struct sta_info *sta;
 	int ret = -ENOENT;
@@ -1022,6 +1024,13 @@ static int ieee80211_dump_station(struct wiphy *wiphy, struct net_device *dev,
 	return ret;
 }
 
+static int ieee80211_dump_station(struct wiphy *wiphy, struct net_device *dev,
+				  int idx, u8 *mac, struct station_info *sinfo)
+{
+	return ieee80211_dump_station_wdev(wiphy, dev->ieee80211_ptr, idx,
+					   mac, sinfo);
+}
+
 static int ieee80211_dump_survey(struct wiphy *wiphy, struct net_device *dev,
 				 int idx, struct survey_info *survey)
 {
@@ -1030,10 +1039,12 @@ static int ieee80211_dump_survey(struct wiphy *wiphy, struct net_device *dev,
 	return drv_get_survey(local, idx, survey);
 }
 
-static int ieee80211_get_station(struct wiphy *wiphy, struct net_device *dev,
-				 const u8 *mac, struct station_info *sinfo)
+static int ieee80211_get_station_wdev(struct wiphy *wiphy,
+				      struct wireless_dev *wdev,
+				      const u8 *mac,
+				      struct station_info *sinfo)
 {
-	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	struct ieee80211_sub_if_data *sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 	struct ieee80211_local *local = sdata->local;
 	struct sta_info *sta;
 	int ret = -ENOENT;
@@ -1053,6 +1064,13 @@ static int ieee80211_get_station(struct wiphy *wiphy, struct net_device *dev,
 	}
 
 	return ret;
+}
+
+static int ieee80211_get_station(struct wiphy *wiphy, struct net_device *dev,
+				 const u8 *mac, struct station_info *sinfo)
+{
+	return ieee80211_get_station_wdev(wiphy, dev->ieee80211_ptr, mac,
+					  sinfo);
 }
 
 static int ieee80211_set_monitor_channel(struct wiphy *wiphy,
@@ -2442,9 +2460,10 @@ static int sta_apply_parameters(struct ieee80211_local *local,
 	return 0;
 }
 
-static int ieee80211_add_station(struct wiphy *wiphy, struct net_device *dev,
-				 const u8 *mac,
-				 struct station_parameters *params)
+static int ieee80211_add_station_wdev(struct wiphy *wiphy,
+				      struct wireless_dev *wdev,
+				      const u8 *mac,
+				      struct station_parameters *params)
 {
 	struct ieee80211_local *local = wiphy_priv(wiphy);
 	struct sta_info *sta;
@@ -2460,7 +2479,7 @@ static int ieee80211_add_station(struct wiphy *wiphy, struct net_device *dev,
 		    sdata->vif.type != NL80211_IFTYPE_AP)
 			return -EINVAL;
 	} else
-		sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+		sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 
 	if (ether_addr_equal(mac, sdata->vif.addr))
 		return -EINVAL;
@@ -2522,12 +2541,21 @@ static int ieee80211_add_station(struct wiphy *wiphy, struct net_device *dev,
 	return err;
 }
 
-static int ieee80211_del_station(struct wiphy *wiphy, struct net_device *dev,
-				 struct station_del_parameters *params)
+static int ieee80211_add_station(struct wiphy *wiphy, struct net_device *dev,
+				 const u8 *mac,
+				 struct station_parameters *params)
+{
+	return ieee80211_add_station_wdev(wiphy, dev->ieee80211_ptr, mac,
+					  params);
+}
+
+static int ieee80211_del_station_wdev(struct wiphy *wiphy,
+				      struct wireless_dev *wdev,
+				      struct station_del_parameters *params)
 {
 	struct ieee80211_sub_if_data *sdata;
 
-	sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 
 	if (params->mac)
 		return sta_info_destroy_addr_bss(sdata, params->mac);
@@ -2536,11 +2564,17 @@ static int ieee80211_del_station(struct wiphy *wiphy, struct net_device *dev,
 	return 0;
 }
 
-static int ieee80211_change_station(struct wiphy *wiphy,
-				    struct net_device *dev, const u8 *mac,
-				    struct station_parameters *params)
+static int ieee80211_del_station(struct wiphy *wiphy, struct net_device *dev,
+				 struct station_del_parameters *params)
 {
-	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	return ieee80211_del_station_wdev(wiphy, dev->ieee80211_ptr, params);
+}
+
+static int ieee80211_change_station_wdev(struct wiphy *wiphy,
+					 struct wireless_dev *wdev, const u8 *mac,
+					 struct station_parameters *params)
+{
+	struct ieee80211_sub_if_data *sdata = IEEE80211_WDEV_TO_SUB_IF(wdev);
 	struct ieee80211_local *local = wiphy_priv(wiphy);
 	struct sta_info *sta;
 	struct ieee80211_sub_if_data *vlansdata;
@@ -2643,6 +2677,14 @@ static int ieee80211_change_station(struct wiphy *wiphy,
 	}
 
 	return 0;
+}
+
+static int ieee80211_change_station(struct wiphy *wiphy,
+				    struct net_device *dev, const u8 *mac,
+				    struct station_parameters *params)
+{
+	return ieee80211_change_station_wdev(wiphy, dev->ieee80211_ptr, mac,
+					     params);
 }
 
 #ifdef CONFIG_MAC80211_MESH
@@ -5716,6 +5758,14 @@ ieee80211_set_nan_non_evac_channels(struct wiphy *wiphy,
 
 	return ieee80211_nan_set_non_evac_channels(sdata, channels);
 }
+
+const struct cfg80211_wdev_ops mac80211_wdev_ops = {
+	.add_station = ieee80211_add_station_wdev,
+	.del_station = ieee80211_del_station_wdev,
+	.change_station = ieee80211_change_station_wdev,
+	.get_station = ieee80211_get_station_wdev,
+	.dump_station = ieee80211_dump_station_wdev,
+};
 
 const struct cfg80211_ops mac80211_config_ops = {
 	.add_virtual_intf = ieee80211_add_iface,

@@ -247,6 +247,106 @@ static inline int rdev_dump_station(struct cfg80211_registered_device *rdev,
 	return ret;
 }
 
+static inline int
+rdev_add_station_wdev(struct cfg80211_registered_device *rdev,
+		      struct wireless_dev *wdev, u8 *mac,
+		      struct station_parameters *params)
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->add_station) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_add_station(rdev, wdev->netdev, mac, params);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_add_station(&rdev->wiphy, wdev->netdev, mac, params);
+	ret = rdev->wdev_ops->add_station(&rdev->wiphy, wdev, mac, params);
+	trace_rdev_return_int(&rdev->wiphy, ret);
+	return ret;
+}
+
+static inline int
+rdev_del_station_wdev(struct cfg80211_registered_device *rdev,
+		      struct wireless_dev *wdev,
+		      struct station_del_parameters *params)
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->del_station) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_del_station(rdev, wdev->netdev, params);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_del_station(&rdev->wiphy, wdev->netdev, params);
+	ret = rdev->wdev_ops->del_station(&rdev->wiphy, wdev, params);
+	trace_rdev_return_int(&rdev->wiphy, ret);
+	return ret;
+}
+
+static inline int
+rdev_change_station_wdev(struct cfg80211_registered_device *rdev,
+			 struct wireless_dev *wdev, u8 *mac,
+			 struct station_parameters *params)
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->change_station) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_change_station(rdev, wdev->netdev, mac, params);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_change_station(&rdev->wiphy, wdev->netdev, mac, params);
+	ret = rdev->wdev_ops->change_station(&rdev->wiphy, wdev, mac, params);
+	trace_rdev_return_int(&rdev->wiphy, ret);
+	return ret;
+}
+
+static inline int
+rdev_get_station_wdev(struct cfg80211_registered_device *rdev,
+		      struct wireless_dev *wdev, const u8 *mac,
+		      struct station_info *sinfo)
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->get_station) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_get_station(rdev, wdev->netdev, mac, sinfo);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_get_station(&rdev->wiphy, wdev->netdev, mac);
+	ret = rdev->wdev_ops->get_station(&rdev->wiphy, wdev, mac, sinfo);
+	trace_rdev_return_int_station_info(&rdev->wiphy, ret, sinfo);
+	return ret;
+}
+
+static inline int
+rdev_dump_station_wdev(struct cfg80211_registered_device *rdev,
+		       struct wireless_dev *wdev, int idx, u8 *mac,
+		       struct station_info *sinfo)
+{
+	int ret;
+
+	if (!rdev->wdev_ops || !rdev->wdev_ops->dump_station) {
+		if (!wdev->netdev)
+			return -EOPNOTSUPP;
+		return rdev_dump_station(rdev, wdev->netdev, idx, mac, sinfo);
+	}
+
+	if (wdev->netdev)
+		trace_rdev_dump_station(&rdev->wiphy, wdev->netdev, idx, mac);
+	ret = rdev->wdev_ops->dump_station(&rdev->wiphy, wdev, idx, mac, sinfo);
+	trace_rdev_return_int_station_info(&rdev->wiphy, ret, sinfo);
+	return ret;
+}
+
 static inline int rdev_add_mpath(struct cfg80211_registered_device *rdev,
 				 struct net_device *dev, u8 *dst, u8 *next_hop)
 {

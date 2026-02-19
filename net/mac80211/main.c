@@ -1603,6 +1603,8 @@ int ieee80211_register_hw(struct ieee80211_hw *hw)
 	if (result < 0)
 		goto fail_wiphy_register;
 
+	cfg80211_set_wdev_ops(local->hw.wiphy, &mac80211_wdev_ops);
+
 	debugfs_hw_add(local);
 	rate_control_add_debugfs(local);
 
@@ -1715,6 +1717,7 @@ void ieee80211_unregister_hw(struct ieee80211_hw *hw)
 	skb_queue_purge(&local->skb_queue);
 	skb_queue_purge(&local->skb_queue_unreliable);
 
+	cfg80211_set_wdev_ops(local->hw.wiphy, NULL);
 	wiphy_unregister(local->hw.wiphy);
 	destroy_workqueue(local->workqueue);
 	ieee80211_led_exit(local);

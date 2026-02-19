@@ -40,6 +40,7 @@ struct cfg80211_scan_request_int {
 
 struct cfg80211_registered_device {
 	const struct cfg80211_ops *ops;
+	const struct cfg80211_wdev_ops *wdev_ops;
 	struct list_head list;
 
 	/* rfkill support */
