@@ -4567,7 +4567,7 @@ static bool ieee80211_accept_frame(struct ieee80211_rx_data *rx)
 		 *  - authentication frames to the local address, and
 		 *  - robust management frames except disassoc.
 		 */
-		if (!ether_addr_equal(sdata->wdev.u.nan.cluster_id, hdr->addr3))
+		if (!ether_addr_equal(sdata->u.nan.conf.cluster_id, hdr->addr3))
 			return false;
 		if (ieee80211_is_public_action(hdr, skb->len))
 			return true;
@@ -4590,7 +4590,7 @@ static bool ieee80211_accept_frame(struct ieee80211_rx_data *rx)
 			if (!nmi)
 				return false;
 
-			if (!ether_addr_equal(nmi->wdev.u.nan.cluster_id,
+			if (!ether_addr_equal(nmi->u.nan.conf.cluster_id,
 					      hdr->addr3))
 				return false;
 
