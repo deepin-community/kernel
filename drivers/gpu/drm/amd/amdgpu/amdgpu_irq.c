@@ -273,8 +273,6 @@ int amdgpu_irq_init(struct amdgpu_device *adev)
 	unsigned int irq, flags;
 	int r;
 
-	spin_lock_init(&adev->irq.lock);
-
 #ifdef CONFIG_LOONGARCH
 	atomic_set(&adev->irq.cs_lock, 0);
 #endif
