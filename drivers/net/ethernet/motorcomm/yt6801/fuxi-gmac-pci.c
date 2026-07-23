@@ -171,7 +171,6 @@ static int fxgmac_suspend(struct pci_dev *pdev,
 		pci_set_power_state(pdev, PCI_D3hot);
 	}
 
-	pdata->expansion.recover_phy_state = 1;
 	pdata->expansion.dev_state = FXGMAC_DEV_SUSPEND;
 	DPRINTK("fxpm, fxgmac_suspend callout to %s\n",
 		wake ? "sleep" : "D3hot");
@@ -185,7 +184,7 @@ static int fxgmac_resume(struct pci_dev *pdev)
 {
 	struct net_device *netdev = dev_get_drvdata(&pdev->dev);
 	struct fxgmac_pdata *pdata = netdev_priv(netdev);
-	u32 err = 0;
+	int err = 0;
 
 	DPRINTK("fxpm, fxgmac_resume callin\n");
 
@@ -195,13 +194,22 @@ static int fxgmac_resume(struct pci_dev *pdev)
 
 	pdata->expansion.dev_state = FXGMAC_DEV_RESUME;
 
-	pci_set_power_state(pdev, PCI_D0);
+	err = pci_set_power_state(pdev, PCI_D0);
+	if (err < 0) {
+		dev_err(&pdev->dev, "pci_set_power_state err\n");
+		goto unlock;
+	}
+
 	pci_restore_state(pdev);
 	/*
 	 * pci_restore_state clears dev->state_saved so call
 	 * pci_save_state to restore it.
 	 */
-	pci_save_state(pdev);
+	err = pci_save_state(pdev);
+	if (err < 0) {
+		dev_err(&pdev->dev, "pci_save_state err\n");
+		goto unlock;
+	}
 
 	err = pci_enable_device_mem(pdev);
 	if (err) {

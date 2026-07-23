@@ -43,6 +43,7 @@ static const struct fxgmac_stats_desc fxgmac_gstring_stats[] = {
 	FXGMAC_STAT("tx_carrier_error_frames", txcarriererrorframes),
 	FXGMAC_STAT("tx_excessive_deferral_error", txexcessivedeferralerror),
 	FXGMAC_STAT("tx_oversize_frames_good", txoversize_g),
+	FXGMAC_STAT("tx_errors", txerrors),
 
 	/* MMC RX counters */
 	FXGMAC_STAT("rx_bytes", rxoctetcount_gb),
@@ -71,6 +72,7 @@ static const struct fxgmac_stats_desc fxgmac_gstring_stats[] = {
 	FXGMAC_STAT("rx_pause_frames", rxpauseframes),
 	FXGMAC_STAT("rx_receive_error_frames", rxreceiveerrorframe),
 	FXGMAC_STAT("rx_control_frames_good", rxcontrolframe_g),
+	FXGMAC_STAT("rx_errors", rxerrors),
 
 	/* Extra counters */
 	FXGMAC_STAT("tx_tso_packets", tx_tso_packets),
@@ -628,7 +630,6 @@ static int fxgmac_set_ringparam(struct net_device *netdev,
 	return 0;
 }
 
-#if FXGMAC_WOL_FEATURE_ENABLED
 static void fxgmac_get_wol(struct net_device *netdev,
 			   struct ethtool_wolinfo *wol)
 {
@@ -759,8 +760,10 @@ void fxgmac_config_wol(struct fxgmac_pdata *pdata, int en)
 		if (pdata->expansion.wol & WAKE_UCAST ||
 		    pdata->expansion.wol & WAKE_MCAST ||
 		    pdata->expansion.wol & WAKE_BCAST ||
-		    pdata->expansion.wol & WAKE_ARP)
+		    pdata->expansion.wol & WAKE_ARP) {
+			fxgmac_set_pattern_data(pdata);
 			hw_ops->enable_wake_pattern(pdata);
+		}
 
 		/* Enable ephy link change */
 		if ((FXGMAC_WOL_UPON_EPHY_LINK) &&
@@ -812,15 +815,12 @@ static int fxgmac_set_wol(struct net_device *netdev,
 	if (wol->wolopts & WAKE_ARP)
 		pdata->expansion.wol |= WAKE_ARP;
 
-	fxgmac_set_pattern_data(pdata);
-
 	fxgmac_config_wol(pdata, (!!(pdata->expansion.wol)));
 	DPRINTK("fxmac, set_wol, opt=0x%x, 0x%x\n", wol->wolopts,
 		pdata->expansion.wol);
 
 	return 0;
 }
-#endif /*FXGMAC_WOL_FEATURE_ENABLED*/
 
 static int fxgmac_get_regs_len(struct net_device __always_unused *netdev)
 {
@@ -849,8 +849,7 @@ static int fxgmac_get_link_ksettings(struct net_device *netdev,
 {
 	struct fxgmac_pdata *pdata = netdev_priv(netdev);
 	struct fxgmac_hw_ops *hw_ops = &pdata->hw_ops;
-	u32 duplex, regval, link_status;
-	u32 adv = 0xFFFFFFFF;
+	u32 regval, mdix_status, mdix_ctrl;
 	int ret;
 
 	ethtool_link_ksettings_zero_link_mode(cmd, supported);
@@ -866,104 +865,66 @@ static int fxgmac_get_link_ksettings(struct net_device *netdev,
 	/* Indicate pause support */
 	ethtool_link_ksettings_add_link_mode(cmd, supported, Pause);
 	ethtool_link_ksettings_add_link_mode(cmd, supported, Asym_Pause);
-	ret = hw_ops->read_ephy_reg(pdata, REG_MII_ADVERTISE, &regval);
-	if (ret < 0)
-		return ret;
-
-	if (FXGMAC_GET_REG_BITS(regval, PHY_MII_ADVERTISE_PAUSE_POS,
-				PHY_MII_ADVERTISE_PAUSE_LEN))
-		ethtool_link_ksettings_add_link_mode(cmd, advertising, Pause);
-	if (FXGMAC_GET_REG_BITS(regval, PHY_MII_ADVERTISE_ASYPAUSE_POS,
-				PHY_MII_ADVERTISE_ASYPAUSE_LEN))
-		ethtool_link_ksettings_add_link_mode(cmd, advertising,
-						     Asym_Pause);
-
-	ethtool_link_ksettings_add_link_mode(cmd, supported, MII);
-	cmd->base.port = PORT_MII;
-
+	ethtool_link_ksettings_add_link_mode(cmd, supported, TP);
 	ethtool_link_ksettings_add_link_mode(cmd, supported, Autoneg);
-	ret = hw_ops->read_ephy_reg(pdata, REG_MII_BMCR, &regval);
-	if (ret < 0)
-		return ret;
+	cmd->base.autoneg = pdata->phy_autoeng;
+	cmd->base.port = PORT_TP;
 
-	regval = FXGMAC_GET_REG_BITS(regval, PHY_CR_AUTOENG_POS,
-				     PHY_CR_AUTOENG_LEN);
-	if (regval) {
-		if (pdata->phy_autoeng)
-			ethtool_link_ksettings_add_link_mode(cmd, advertising,
-							     Autoneg);
-		else
-			goto FORCE_MODE;
+	hw_ops->phy_mdix_status(pdata, &mdix_status, &mdix_ctrl);
+	cmd->base.eth_tp_mdix = mdix_status ? ETH_TP_MDI_X : ETH_TP_MDI;
+	if (mdix_ctrl == 0)
+		cmd->base.eth_tp_mdix_ctrl = ETH_TP_MDI;
+	else if (mdix_ctrl == 1)
+		cmd->base.eth_tp_mdix_ctrl = ETH_TP_MDI_X;
+	else if (mdix_ctrl == 3)
+		cmd->base.eth_tp_mdix_ctrl = ETH_TP_MDI_AUTO;
+	else
+		cmd->base.eth_tp_mdix_ctrl = ETH_TP_MDI_INVALID;
 
-		ret = hw_ops->read_ephy_reg(pdata, REG_MII_ADVERTISE, &adv);
+	if (pdata->phy_autoeng) {
+		ethtool_link_ksettings_add_link_mode(cmd, advertising, Autoneg);
+		ret = hw_ops->read_ephy_reg(pdata, REG_MII_ADVERTISE, &regval);
 		if (ret < 0)
 			return ret;
-
-		if (adv & FXGMAC_ADVERTISE_10HALF)
+		if (FXGMAC_GET_REG_BITS(regval, PHY_MII_ADVERTISE_PAUSE_POS,
+					PHY_MII_ADVERTISE_PAUSE_LEN))
+			ethtool_link_ksettings_add_link_mode(cmd, advertising,
+							     Pause);
+		if (FXGMAC_GET_REG_BITS(regval, PHY_MII_ADVERTISE_ASYPAUSE_POS,
+					PHY_MII_ADVERTISE_ASYPAUSE_LEN))
+			ethtool_link_ksettings_add_link_mode(cmd, advertising,
+							     Asym_Pause);
+		if (FXGMAC_GET_REG_BITS(regval, PHY_MII_ADVERTISE_10HALF_POS,
+					PHY_MII_ADVERTISE_10HALF_LEN))
 			ethtool_link_ksettings_add_link_mode(cmd, advertising,
 							     10baseT_Half);
-		if (adv & FXGMAC_ADVERTISE_10FULL)
+		if (FXGMAC_GET_REG_BITS(regval, PHY_MII_ADVERTISE_10FULL_POS,
+					PHY_MII_ADVERTISE_10FULL_LEN))
 			ethtool_link_ksettings_add_link_mode(cmd, advertising,
-							     10baseT_Full);
-		if (adv & FXGMAC_ADVERTISE_100HALF)
+							    10baseT_Full);
+		if (FXGMAC_GET_REG_BITS(regval, PHY_MII_ADVERTISE_100HALF_POS,
+					PHY_MII_ADVERTISE_100HALF_LEN))
 			ethtool_link_ksettings_add_link_mode(cmd, advertising,
 							     100baseT_Half);
-		if (adv & FXGMAC_ADVERTISE_100FULL)
+		if (FXGMAC_GET_REG_BITS(regval, PHY_MII_ADVERTISE_100FULL_POS,
+					PHY_MII_ADVERTISE_100FULL_LEN))
 			ethtool_link_ksettings_add_link_mode(cmd, advertising,
-							     100baseT_Full);
+							    100baseT_Full);
 
-		ret = hw_ops->read_ephy_reg(pdata, REG_MII_CTRL1000, &adv);
+		ret = hw_ops->read_ephy_reg(pdata, REG_MII_CTRL1000, &regval);
 		if (ret < 0)
 			return ret;
-
-		if (adv & FXGMAC_ADVERTISE_1000FULL)
+		if (FXGMAC_GET_REG_BITS(regval, PHY_MII_CTRL1000_1000FULL_POS,
+					PHY_MII_CTRL1000_1000FULL_LEN))
 			ethtool_link_ksettings_add_link_mode(cmd, advertising,
 							     1000baseT_Full);
 	} else {
-FORCE_MODE:
 		clear_bit(ETHTOOL_LINK_MODE_Autoneg_BIT,
 			  cmd->link_modes.advertising);
-		switch (pdata->phy_speed) {
-		case SPEED_1000M:
-			if (pdata->phy_duplex)
-				ethtool_link_ksettings_add_link_mode(
-					cmd, advertising, 1000baseT_Full);
-			else
-				ethtool_link_ksettings_add_link_mode(
-					cmd, advertising, 1000baseT_Half);
-			break;
-		case SPEED_100M:
-			if (pdata->phy_duplex)
-				ethtool_link_ksettings_add_link_mode(
-					cmd, advertising, 100baseT_Full);
-			else
-				ethtool_link_ksettings_add_link_mode(
-					cmd, advertising, 100baseT_Half);
-			break;
-		case SPEED_10M:
-			if (pdata->phy_duplex)
-				ethtool_link_ksettings_add_link_mode(
-					cmd, advertising, 10baseT_Full);
-			else
-				ethtool_link_ksettings_add_link_mode(
-					cmd, advertising, 10baseT_Half);
-			break;
-		default:
-			break;
-		}
 	}
-	cmd->base.autoneg = pdata->phy_autoeng ? regval : 0;
 
-	regval = 0;
-	ret = hw_ops->read_ephy_reg(pdata, REG_MII_SPEC_STATUS, &regval);
-	if (ret < 0)
-		return ret;
-
-	link_status = regval & (BIT(FXGMAC_EPHY_LINK_STATUS_BIT));
-	if (link_status) {
-		duplex = FXGMAC_GET_REG_BITS(regval, PHY_MII_SPEC_DUPLEX_POS,
-					     PHY_MII_SPEC_DUPLEX_LEN);
-		cmd->base.duplex = duplex;
+	if (pdata->expansion.phy_link) {
+		cmd->base.duplex = pdata->phy_duplex;
 		cmd->base.speed = pdata->phy_speed;
 	} else {
 		cmd->base.duplex = DUPLEX_UNKNOWN;
@@ -979,7 +940,7 @@ static int fxgmac_set_link_ksettings(struct net_device *netdev,
 	u32 advertising, support;
 	struct fxgmac_pdata *pdata = netdev_priv(netdev);
 	struct fxgmac_hw_ops *hw_ops = &pdata->hw_ops;
-	int ret;
+	int ret, mdix = PHY_MII_SPEC_CTRL_CROSS_RESV;
 
 	if (cmd->base.speed == SPEED_1000 && cmd->base.duplex == DUPLEX_HALF)
 		return -EINVAL;
@@ -988,11 +949,49 @@ static int fxgmac_set_link_ksettings(struct net_device *netdev,
 	pdata->phy_duplex = cmd->base.duplex;
 	pdata->phy_speed = cmd->base.speed;
 
-	ethtool_convert_link_mode_to_legacy_u32(&advertising,
-						cmd->link_modes.advertising);
+	if (pdata->phy_speed != SPEED_1000 && pdata->phy_speed != SPEED_100 &&
+	    pdata->phy_speed != SPEED_10) {
+		pdata->phy_speed = SPEED_1000;
+		pdata->phy_duplex = DUPLEX_FULL;
+	}
+
 	ethtool_convert_link_mode_to_legacy_u32(&support,
 						cmd->link_modes.supported);
-	advertising &= support;
+	ethtool_convert_link_mode_to_legacy_u32(&advertising,
+						cmd->link_modes.advertising);
+	if (pdata->phy_autoeng) {
+		if (advertising & ADVERTISED_1000baseT_Full) {
+			pdata->phy_duplex = DUPLEX_FULL;
+			pdata->phy_speed = SPEED_1000;
+		} else if (advertising & ADVERTISED_100baseT_Full) {
+			pdata->phy_duplex = DUPLEX_FULL;
+			pdata->phy_speed = SPEED_100;
+		} else if (advertising & ADVERTISED_100baseT_Half) {
+			pdata->phy_duplex = DUPLEX_HALF;
+			pdata->phy_speed = SPEED_100;
+		} else if (advertising & ADVERTISED_10baseT_Full) {
+			pdata->phy_duplex = DUPLEX_FULL;
+			pdata->phy_speed = SPEED_10;
+		} else if (advertising & ADVERTISED_10baseT_Half) {
+			pdata->phy_duplex = DUPLEX_HALF;
+			pdata->phy_speed = SPEED_10;
+		}
+	}
+
+	switch (cmd->base.eth_tp_mdix_ctrl) {
+	case ETH_TP_MDI:
+		mdix = PHY_MII_SPEC_CTRL_CROSS_MDI;
+		break;
+	case ETH_TP_MDI_X:
+		mdix = PHY_MII_SPEC_CTRL_CROSS_MDIX;
+		break;
+	case ETH_TP_MDI_AUTO:
+		mdix = PHY_MII_SPEC_CTRL_CROSS_AUTO;
+		break;
+	default:
+		break;
+	}
+	hw_ops->phy_set_mdix_ctrl(pdata, mdix);
 
 	if (pdata->phy_autoeng ||
 	    (!pdata->phy_autoeng && cmd->base.speed == SPEED_1000)) {
@@ -1004,9 +1003,9 @@ static int fxgmac_set_link_ksettings(struct net_device *netdev,
 	}
 
 	/* Save speed is used to restore it when resuming */
-	pdata->expansion.pre_phy_speed = cmd->base.speed;
-	pdata->expansion.pre_phy_autoneg = cmd->base.autoneg;
-	pdata->expansion.pre_phy_duplex = cmd->base.duplex;
+	pdata->expansion.pre_phy_speed = pdata->phy_speed;
+	pdata->expansion.pre_phy_autoneg = pdata->phy_autoeng;
+	pdata->expansion.pre_phy_duplex = pdata->phy_duplex;
 
 	return 0;
 }
@@ -1188,6 +1187,88 @@ static int fxgmac_ethtool_reset(struct net_device *netdev, u32 *flag)
 	return 0;
 }
 
+static int fxgmac_set_phys_id(struct net_device *netdev,
+			      enum ethtool_phys_id_state state)
+{
+	struct fxgmac_pdata *pdata = netdev_priv(netdev);
+	struct fxgmac_hw_ops *hw_ops = &pdata->hw_ops;
+
+	switch (state) {
+	case ETHTOOL_ID_ACTIVE:
+		hw_ops->force_led_state(pdata, FXGMAC_LED_FORCE_ACTIVE);
+		return 2;
+	case ETHTOOL_ID_ON:
+		hw_ops->force_led_state(pdata, FXGMAC_LED_FORCE_ON);
+		break;
+	case ETHTOOL_ID_OFF:
+		hw_ops->force_led_state(pdata, FXGMAC_LED_FORCE_OFF);
+		break;
+	case ETHTOOL_ID_INACTIVE:
+		hw_ops->force_led_state(pdata, FXGMAC_LED_FORCE_INACTIVE);
+		break;
+	}
+
+	return 0;
+}
+
+static int fxgmac_get_phy_tunable(struct net_device *netdev,
+				  const struct ethtool_tunable *tuna,
+				  void *data)
+{
+	struct fxgmac_pdata *pdata = netdev_priv(netdev);
+	int *val = data;
+
+	switch (tuna->id) {
+	case ETHTOOL_PHY_EDPD:
+		*val = pdata->phy_eee;
+		break;
+	case ETHTOOL_PHY_DOWNSHIFT:
+		*val = pdata->phy_downgrade;
+		break;
+	case ETHTOOL_PHY_FAST_LINK_DOWN:
+		*val = pdata->phy_fast_linkdown;
+		break;
+	default:
+		return -EOPNOTSUPP;
+	}
+
+	return 0;
+}
+
+static int fxgmac_set_phy_tunable(struct net_device *netdev,
+				  const struct ethtool_tunable *tuna,
+				  const void *data)
+{
+	struct fxgmac_pdata *pdata = netdev_priv(netdev);
+	struct fxgmac_hw_ops *hw_ops = &pdata->hw_ops;
+	int val = *(int *)data;
+
+	switch (tuna->id) {
+	case ETHTOOL_PHY_DOWNSHIFT:
+		/* retry limit, down grade is enabled when val is not 0 */
+		hw_ops->phy_downgrade_retry_limit(pdata, val);
+		pdata->phy_downgrade = val ? 1 : 0;
+		hw_ops->phy_downgrade_feature(pdata, pdata->phy_downgrade);
+		break;
+	case ETHTOOL_PHY_FAST_LINK_DOWN:
+		/* 0xff means fast link down off, other values mean on */
+		pdata->phy_fast_linkdown = (val == 0xFF) ? 0 : 1;
+		hw_ops->phy_fast_linkdown_feature(pdata,
+						  pdata->phy_fast_linkdown);
+		break;
+	case ETHTOOL_PHY_EDPD:
+		if (val)
+			hw_ops->enable_phy_sleep(pdata);
+		else
+			hw_ops->disable_phy_sleep(pdata);
+		break;
+	default:
+		return -EOPNOTSUPP;
+	}
+
+	return 0;
+}
+
 static const struct ethtool_ops fxgmac_ethtool_ops = {
 	.get_drvinfo = fxgmac_ethtool_get_drvinfo,
 	.get_link = ethtool_op_get_link,
@@ -1224,16 +1305,17 @@ static const struct ethtool_ops fxgmac_ethtool_ops = {
 	.get_rxfh = fxgmac_get_rxfh,
 	.set_rxfh = fxgmac_set_rxfh,
 #endif
-#if (FXGMAC_WOL_FEATURE_ENABLED)
 	.get_wol = fxgmac_get_wol,
 	.set_wol = fxgmac_set_wol,
-#endif
 #if (FXGMAC_PAUSE_FEATURE_ENABLED)
 	.get_link_ksettings = fxgmac_get_link_ksettings,
 	.set_link_ksettings = fxgmac_set_link_ksettings,
 	.get_pauseparam = fxgmac_get_pauseparam,
 	.set_pauseparam = fxgmac_set_pauseparam,
 #endif
+	.set_phys_id = fxgmac_set_phys_id,
+	.get_phy_tunable = fxgmac_get_phy_tunable,
+	.set_phy_tunable = fxgmac_set_phy_tunable,
 };
 
 const struct ethtool_ops *fxgmac_get_ethtool_ops(void)

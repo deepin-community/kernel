@@ -140,6 +140,13 @@ struct wol_bitmap_pattern {
 	u16 pattern_crc;
 };
 
+enum fxgmac_led_force_state {
+	FXGMAC_LED_FORCE_INACTIVE,
+	FXGMAC_LED_FORCE_ACTIVE,
+	FXGMAC_LED_FORCE_ON,
+	FXGMAC_LED_FORCE_OFF
+};
+
 struct led_setting {
 	u32 s0_led_setting[5];
 	u32 s3_led_setting[5];
@@ -215,6 +222,7 @@ struct fxgmac_stats {
 	u64 txpauseframes;
 	u64 txvlanframes_g;
 	u64 txoversize_g;
+	u64 txerrors;
 
 	/* MMC RX counters */
 	u64 rxframecount_gb;
@@ -243,6 +251,7 @@ struct fxgmac_stats {
 	u64 rxwatchdogerror;
 	u64 rxreceiveerrorframe;
 	u64 rxcontrolframe_g;
+	u64 rxerrors;
 
 	/* Extra counters */
 	u64 tx_tso_packets;
@@ -455,6 +464,7 @@ struct fxgmac_desc_ops {
 
 struct fxgmac_hw_ops {
 	int (*init)(struct fxgmac_pdata *pdata);
+	int (*reset)(struct fxgmac_pdata *pdata);
 	int (*exit)(struct fxgmac_pdata *pdata);
 	void (*save_nonstick_reg)(struct fxgmac_pdata *pdata);
 	void (*restore_nonstick_reg)(struct fxgmac_pdata *pdata);
@@ -619,6 +629,7 @@ struct fxgmac_hw_ops {
 	void (*reset_phy)(struct fxgmac_pdata *pdata);
 	/*for release phy, phy write and read, and provide clock to GMAC. */
 	void (*release_phy)(struct fxgmac_pdata *pdata);
+	void (*retrain_phy_idle_error)(struct fxgmac_pdata *pdata);
 	void (*enable_phy_check)(struct fxgmac_pdata *pdata);
 	void (*disable_phy_check)(struct fxgmac_pdata *pdata);
 	void (*setup_cable_loopback)(struct fxgmac_pdata *pdata);
@@ -626,7 +637,6 @@ struct fxgmac_hw_ops {
 	void (*disable_phy_sleep)(struct fxgmac_pdata *pdata);
 	void (*enable_phy_sleep)(struct fxgmac_pdata *pdata);
 	void (*phy_green_ethernet)(struct fxgmac_pdata *pdata);
-	void (*phy_eee_feature)(struct fxgmac_pdata *pdata);
 	u32 (*get_ephy_state)(struct fxgmac_pdata *pdata);
 	int (*write_ephy_reg)(struct fxgmac_pdata *pdata, u32 val, u32 data);
 	int (*read_ephy_reg)(struct fxgmac_pdata *pdata, u32 val, u32 *data);
@@ -638,19 +648,16 @@ struct fxgmac_hw_ops {
 	void (*led_under_sleep)(struct fxgmac_pdata *pdata);
 	void (*led_under_shutdown)(struct fxgmac_pdata *pdata);
 	void (*led_under_disable)(struct fxgmac_pdata *pdata);
+	void (*force_led_state)(struct fxgmac_pdata *pdata, u32 state);
 
 	/* For power management */
 	void (*pre_power_down)(struct fxgmac_pdata *pdata, bool phyloopback);
 	int (*diag_sanity_check)(struct fxgmac_pdata *pdata);
 	int (*write_rss_lookup_table)(struct fxgmac_pdata *pdata);
 	int (*get_rss_hash_key)(struct fxgmac_pdata *pdata, u8 *key_buf);
-#ifdef FXGMAC_WOL_INTEGRATED_WOL_PARAMETER
-	void (*config_power_down)(struct fxgmac_pdata *pdata, unsigned int wol);
-#else
 	void (*config_power_down)(struct fxgmac_pdata *pdata,
 				  unsigned int offloadcount, bool magic_en,
 				  bool remote_pattern_en);
-#endif
 	void (*config_power_up)(struct fxgmac_pdata *pdata);
 	unsigned char (*set_suspend_int)(void *pdata);
 	void (*set_resume_int)(struct fxgmac_pdata *pdata);
@@ -697,8 +704,18 @@ struct fxgmac_hw_ops {
 	bool (*efuse_load)(struct fxgmac_pdata *pdata);
 	bool (*write_oob)(struct fxgmac_pdata *pdata);
 	bool (*write_led)(struct fxgmac_pdata *pdata, u32 value);
-	bool (*read_led_config)(struct fxgmac_pdata *pdata);
 	bool (*write_led_config)(struct fxgmac_pdata *pdata);
+	void (*phy_eee_feature)(struct fxgmac_pdata *pdata);
+	void (*phy_downgrade_feature)(struct fxgmac_pdata *pdata, u32 enable);
+	void (*phy_downgrade_retry_limit)(struct fxgmac_pdata *pdata,
+					  u32 limit);
+	void (*phy_fast_linkdown_feature)(struct fxgmac_pdata *pdata,
+					  u32 enable);
+	void (*phy_mdix_status)(struct fxgmac_pdata *pdata, u32 *mdix_status,
+				u32 *mdix_ctrl);
+	void (*phy_set_mdix_ctrl)(struct fxgmac_pdata *pdata, u32 mdix_ctrl);
+
+	bool (*read_led_config)(struct fxgmac_pdata *pdata);
 
 	int (*pcie_init)(struct fxgmac_pdata *pdata, bool ltr_en,
 			 bool aspm_l1ss_en, bool aspm_l1_en, bool aspm_l0s_en);
@@ -772,6 +789,7 @@ struct fxgmac_pdata {
 
 	/* Device statistics */
 	struct fxgmac_stats stats;
+	u32 cnt_incomplete;
 
 	u32 msg_enable;
 	u32 reg_nonstick[0x300 >> 2];
@@ -880,8 +898,10 @@ struct fxgmac_pdata {
 	int phy_duplex;
 	int phy_autoeng;
 	int phy_green_ethernet;
-	int phy_eee;
-	int phy_disablesmartspeed;
+	u32 phy_eee;
+	u32 phy_downgrade;
+	u32 phy_fast_linkdown;
+
 	char drv_name[32];
 	char drv_ver[32];
 
@@ -896,6 +916,7 @@ struct fxgmac_pdata {
 	u32 mgmt_phy_val;
 
 	u32 support_10m_link;
+	u32 retrain_flag;
 };
 
 #define FXGMAC_FLAG_MSI_CAPABLE ((u32)(1 << 0)) /* bit0 */

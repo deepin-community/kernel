@@ -789,7 +789,7 @@ static void fxgmac_enable_rx(struct fxgmac_pdata *pdata)
 	/* Enable MAC Rx */
 	regval = readreg(pdata->pAdapter, pdata->mac_regs + MAC_CR);
 	regval = FXGMAC_SET_REG_BITS(regval, MAC_CR_CST_POS, MAC_CR_CST_LEN, 1);
-	regval = FXGMAC_SET_REG_BITS(regval, MAC_CR_ACS_POS, MAC_CR_ACS_LEN, 1);
+	regval = FXGMAC_SET_REG_BITS(regval, MAC_CR_ACS_POS, MAC_CR_ACS_LEN, 0);
 	regval = FXGMAC_SET_REG_BITS(regval, MAC_CR_RE_POS, MAC_CR_RE_LEN, 1);
 	writereg(pdata->pAdapter, regval, pdata->mac_regs + MAC_CR);
 #else
@@ -825,12 +825,12 @@ static void fxgmac_enable_channel_rx(struct fxgmac_pdata *pdata,
 
 	/* Enable MAC Rx */
 	regval = readreg(pdata->pAdapter, pdata->mac_regs + MAC_CR);
-	if (!(regval & ((0x01 << MAC_CR_CST_POS) | (0x01 << MAC_CR_ACS_POS) |
-			(0x01 << MAC_CR_RE_POS)))) {
+	if (!FXGMAC_GET_REG_BITS(regval, MAC_CR_CST_POS, MAC_CR_CST_LEN) &&
+	    !FXGMAC_GET_REG_BITS(regval, MAC_CR_RE_POS, MAC_CR_RE_LEN)) {
 		regval = FXGMAC_SET_REG_BITS(regval, MAC_CR_CST_POS,
 					     MAC_CR_CST_LEN, 1);
 		regval = FXGMAC_SET_REG_BITS(regval, MAC_CR_ACS_POS,
-					     MAC_CR_ACS_LEN, 1);
+					     MAC_CR_ACS_LEN, 0);
 		regval = FXGMAC_SET_REG_BITS(regval, MAC_CR_RE_POS,
 					     MAC_CR_RE_LEN, 1);
 		writereg(pdata->pAdapter, regval, pdata->mac_regs + MAC_CR);
@@ -1878,6 +1878,12 @@ static void fxgmac_tx_mmc_int(struct fxgmac_pdata *pdata)
 				MMC_TISR_TXOVERSIZE_G_LEN))
 		stats->txoversize_g +=
 			fxgmac_mmc_read(pdata, MMC_TXOVERSIZEFRAMES);
+
+	stats->txerrors = stats->txunderflowerror +
+			  stats->txlatecollisionframes +
+			  stats->txexcessivecollisionframes +
+			  stats->txcarriererrorframes +
+			  stats->txexcessivedeferralerror;
 }
 
 static void fxgmac_rx_mmc_int(struct fxgmac_pdata *pdata)
@@ -2010,6 +2016,11 @@ static void fxgmac_rx_mmc_int(struct fxgmac_pdata *pdata)
 				MMC_RISR_RXERRORCONTROLFRAMES_LEN))
 		stats->rxcontrolframe_g +=
 			fxgmac_mmc_read(pdata, MMC_RXCONTROLFRAME_G);
+
+	stats->rxerrors = stats->rxcrcerror + stats->rxalignerror +
+			  stats->rxrunterror + stats->rxjabbererror +
+			  stats->rxlengtherror +
+			  stats->rxwatchdogerror + stats->rxreceiveerrorframe;
 }
 
 static void fxgmac_read_mmc_stats(struct fxgmac_pdata *pdata)
@@ -2090,6 +2101,12 @@ static void fxgmac_read_mmc_stats(struct fxgmac_pdata *pdata)
 	stats->rxframecount_gb +=
 		fxgmac_mmc_read(pdata, MMC_RXFRAMECOUNT_GB_LO);
 
+	stats->txerrors = stats->txunderflowerror +
+			  stats->txlatecollisionframes +
+			  stats->txexcessivecollisionframes +
+			  stats->txcarriererrorframes +
+			  stats->txexcessivedeferralerror;
+
 	stats->rxoctetcount_gb +=
 		fxgmac_mmc_read(pdata, MMC_RXOCTETCOUNT_GB_LO);
 
@@ -2151,6 +2168,11 @@ static void fxgmac_read_mmc_stats(struct fxgmac_pdata *pdata)
 		fxgmac_mmc_read(pdata, MMC_RXRECEIVEERRORFRAME);
 
 	stats->rxcontrolframe_g += fxgmac_mmc_read(pdata, MMC_RXCONTROLFRAME_G);
+
+	stats->rxerrors = stats->rxcrcerror + stats->rxalignerror +
+			  stats->rxrunterror + stats->rxjabbererror +
+			  stats->rxlengtherror + stats->rxwatchdogerror +
+			  stats->rxreceiveerrorframe;
 }
 
 static void fxgmac_config_mmc(struct fxgmac_pdata *pdata)
@@ -2439,7 +2461,7 @@ static void fxgmac_update_aoe_ipv4addr(struct fxgmac_pdata *pdata, u8 *ip_addr)
 		DPRINTK("%s, covert IP dotted-addr %s to binary 0x%08x ok.\n",
 			__FUNCTION__, ip_addr, cpu_to_be32(ipval));
 	} else {
-#ifdef FXGMAC_AOE_FEATURE_ENABLED
+#if FXGMAC_AOE_FEATURE_ENABLED
 		/* get ipv4 addr from net device */
 		ipval = fxgmac_get_netdev_ip4addr(pdata);
 		DPRINTK("%s, Get net device binary IP ok, 0x%08x\n",
@@ -2592,50 +2614,6 @@ static int fxgmac_set_ns_offload(struct fxgmac_pdata *pdata, unsigned int index,
 	}
 	return 0;
 }
-
-#ifdef FXGMAC_NS_OFFLOAD_ENABLED
-static void fxgmac_update_ns_offload_ipv6addr(struct fxgmac_pdata *pdata,
-					      unsigned int param)
-{
-	struct net_device *netdev = pdata->netdev;
-	unsigned char addr_buf[5][16];
-
-	unsigned char *remote_addr = (unsigned char *)&addr_buf[0][0];
-	unsigned char *solicited_addr = (unsigned char *)&addr_buf[1][0];
-	unsigned char *target_addr1 = (unsigned char *)&addr_buf[2][0];
-	unsigned char *mac_addr = (unsigned char *)&addr_buf[4][0];
-
-	/* get ipv6 addr from net device */
-	if (NULL == fxgmac_get_netdev_ip6addr(pdata, target_addr1,
-					      solicited_addr,
-					      (FXGMAC_NS_IFA_LOCAL_LINK |
-					       FXGMAC_NS_IFA_GLOBAL_UNICAST) &
-						      param)) {
-		DPRINTK("%s, get net device ipv6 addr with err and ignore NS offload.\n",
-			__FUNCTION__);
-
-		return;
-	}
-
-	DPRINTK("%s, Get net device binary IPv6 ok, local-link=%pI6\n",
-		__FUNCTION__, target_addr1);
-	DPRINTK("%s, Get net device binary IPv6 ok, solicited =%pI6\n",
-		__FUNCTION__, solicited_addr);
-
-	memcpy(mac_addr, netdev->dev_addr, netdev->addr_len);
-	DPRINTK("%s, Get net device MAC addr ok, ns_tab idx=%d, %02x:%02x:%02x:%02x:%02x:%02x\n",
-		__FUNCTION__, pdata->expansion.ns_offload_tab_idx, mac_addr[0],
-		mac_addr[1], mac_addr[2], mac_addr[3], mac_addr[4],
-		mac_addr[5]);
-
-	memset(remote_addr, 0, 16);
-	fxgmac_set_ns_offload(pdata, pdata->expansion.ns_offload_tab_idx++,
-			      remote_addr, solicited_addr, target_addr1,
-			      target_addr1, mac_addr);
-	if (pdata->expansion.ns_offload_tab_idx >= 2)
-		pdata->expansion.ns_offload_tab_idx = 0;
-}
-#endif
 
 static int fxgmac_enable_ns_offload(struct fxgmac_pdata *pdata)
 {
@@ -3643,6 +3621,41 @@ static int fxgmac_read_ephy_reg(struct fxgmac_pdata *pdata, u32 reg_id,
 	return -ETIMEDOUT;
 }
 
+#define RETRAIN_IDLE_ERR_THRESHOLD  0xFF
+#define RETRAIN_CHECK_COUNT         3
+
+static void fxgmac_retrain_phy_idle_error(struct fxgmac_pdata *pdata)
+{
+	u32 value;
+	int ret;
+
+	ret = fxgmac_read_ephy_reg(pdata, REG_MII_STAT1000, &value);
+	if (ret < 0)
+		return;
+
+	value = FXGMAC_GET_REG_BITS(value, PHY_MII_STAT1000_IDLE_ERR_POS,
+				    PHY_MII_STAT1000_IDLE_ERR_LEN);
+
+	if (value == RETRAIN_IDLE_ERR_THRESHOLD)
+		pdata->retrain_flag++;
+	else
+		pdata->retrain_flag = 0;
+
+	if (pdata->retrain_flag >= RETRAIN_CHECK_COUNT) {
+		fxgmac_write_ephy_reg(pdata, REG_MII_EXT_ADDR,
+				      REG_MII_EXT_MSE_THR);
+		fxgmac_write_ephy_reg(pdata, REG_MII_EXT_DATA,
+				      REG_MII_EXT_MSE_THR_RETRAIN);
+		fxgmac_write_ephy_reg(pdata, REG_MII_EXT_ADDR,
+				      REG_MII_EXT_MSE_THR);
+		fxgmac_write_ephy_reg(pdata, REG_MII_EXT_DATA,
+				      REG_MII_EXT_MSE_THR_DEFAULT);
+		pdata->retrain_flag = 0;
+		netif_dbg(pdata, drv, pdata->netdev,
+			  "idle error count saturated, trigger phy retrain\n");
+	}
+}
+
 static int fxgmac_write_ephy_mmd_reg(struct fxgmac_pdata *pdata, u32 reg_id,
 				     u32 mmd, u32 data)
 {
@@ -3884,16 +3897,81 @@ static void fxgmac_phy_eee_feature(struct fxgmac_pdata *pdata)
 	}
 }
 
-static void fxgmac_phy_disable_smartspeed_feature(struct fxgmac_pdata *pdata)
+static void fxgmac_phy_downgrade_feature(struct fxgmac_pdata *pdata, u32 enable)
 {
 	u32 regval = 0;
 
-	if (pdata->phy_disablesmartspeed) {
-		fxgmac_read_ephy_reg(pdata, REG_MII_DOWNG_CTRL, &regval);
-		regval = FXGMAC_SET_REG_BITS(regval, REG_SMART_SPEED_POS,
-					     REG_SMART_SPEED_LEN, 0);
-		fxgmac_write_ephy_reg(pdata, REG_MII_DOWNG_CTRL, regval);
-	}
+	fxgmac_read_ephy_reg(pdata, REG_MII_DOWNG_CTRL, &regval);
+	regval = FXGMAC_SET_REG_BITS(regval, REG_MII_DOWNG_CTRL_DOWN_GRADE_POS,
+				     REG_MII_DOWNG_CTRL_DOWN_GRADE_LEN, enable);
+	fxgmac_write_ephy_reg(pdata, REG_MII_DOWNG_CTRL, regval);
+
+	//after change SmartSpeed need to soft reset
+	fxgmac_read_ephy_reg(pdata, REG_MII_BMCR, &regval);
+	regval = FXGMAC_SET_REG_BITS(regval, PHY_CR_RESET_POS,
+				     PHY_CR_RESET_LEN, 1);
+	fxgmac_write_ephy_reg(pdata, REG_MII_BMCR, regval);
+}
+
+static void fxgmac_phy_downgrade_retry_limit(struct fxgmac_pdata *pdata,
+					     u32 limit)
+{
+	u32 regval = 0;
+
+	fxgmac_read_ephy_reg(pdata, REG_MII_DOWNG_CTRL, &regval);
+	regval = FXGMAC_SET_REG_BITS(regval, REG_MII_DOWNG_CTRL_RETRY_LIMIT_POS,
+				     REG_MII_DOWNG_CTRL_RETRY_LIMIT_LEN, limit);
+	fxgmac_write_ephy_reg(pdata, REG_MII_DOWNG_CTRL, regval);
+
+	//after change SmartSpeed need to soft reset
+	fxgmac_read_ephy_reg(pdata, REG_MII_BMCR, &regval);
+	regval = FXGMAC_SET_REG_BITS(regval, PHY_CR_RESET_POS,
+				     PHY_CR_RESET_LEN, 1);
+	fxgmac_write_ephy_reg(pdata, REG_MII_BMCR, regval);
+}
+
+static void fxgmac_phy_fast_linkdown_feature(struct fxgmac_pdata *pdata,
+					     u32 enable)
+{
+	u32 regval;
+
+	fxgmac_write_ephy_reg(pdata, REG_MII_EXT_ADDR,
+			      REG_MII_EXT_EEE_CONTROL2);
+	fxgmac_read_ephy_reg(pdata, REG_MII_EXT_DATA, &regval);
+
+	regval = FXGMAC_SET_REG_BITS(regval,
+				     REG_MII_EXT_EEE_CONTROL2_BYPASS_FAST_LINKDOWN_POS,
+				     REG_MII_EXT_EEE_CONTROL2_BYPASS_FAST_LINKDOWN_LEN,
+				     enable);
+	fxgmac_write_ephy_reg(pdata, REG_MII_EXT_ADDR,
+			      REG_MII_EXT_EEE_CONTROL2);
+	fxgmac_write_ephy_reg(pdata, REG_MII_EXT_DATA, regval);
+}
+
+static void fxgmac_phy_mdix_status(struct fxgmac_pdata *pdata,
+				   u32 *mdix_status, u32 *mdix_ctrl)
+{
+	u32 regval;
+
+	fxgmac_read_ephy_reg(pdata, REG_MII_SPEC_CTRL, &regval);
+	regval = FXGMAC_GET_REG_BITS(regval, PHY_MII_SPEC_CTRL_CROSS_MD_POS,
+				     PHY_MII_SPEC_CTRL_CROSS_MD_LEN);
+	*mdix_ctrl = regval;
+
+	fxgmac_read_ephy_reg(pdata, REG_MII_SPEC_STATUS, &regval);
+	regval = FXGMAC_GET_REG_BITS(regval, PHY_MII_SPEC_MIDX_STATUS_POS,
+				     PHY_MII_SPEC_MIDX_STATUS_LEN);
+	*mdix_status = regval;
+}
+
+static void fxgmac_set_mdix_ctrl(struct fxgmac_pdata *pdata, u32 mdix_ctrl)
+{
+	u32 regval;
+
+	fxgmac_read_ephy_reg(pdata, REG_MII_SPEC_CTRL, &regval);
+	regval = FXGMAC_SET_REG_BITS(regval, PHY_MII_SPEC_CTRL_CROSS_MD_POS,
+				     PHY_MII_SPEC_CTRL_CROSS_MD_LEN, mdix_ctrl);
+	fxgmac_write_ephy_reg(pdata, REG_MII_SPEC_CTRL, regval);
 }
 
 static int fxgmac_phy_config(struct fxgmac_pdata *pdata)
@@ -3939,7 +4017,6 @@ static int fxgmac_phy_config(struct fxgmac_pdata *pdata)
 	}
 	fxgmac_phy_green_ethernet(pdata);
 	fxgmac_phy_eee_feature(pdata);
-	fxgmac_phy_disable_smartspeed_feature(pdata);
 	return fxgmac_set_ephy_autoneg_advertise(pdata, phy_ag_adv);
 }
 
@@ -3957,6 +4034,7 @@ static void fxgmac_reset_phy(struct fxgmac_pdata *pdata)
 void fxgmac_release_phy(struct fxgmac_pdata *pdata)
 {
 	u32 value = 0;
+	u8 revid;
 
 	value = FXGMAC_SET_REG_BITS(value, MGMT_EPHY_CTRL_RESET_POS,
 				    MGMT_EPHY_CTRL_RESET_LEN,
@@ -3988,7 +4066,7 @@ void fxgmac_release_phy(struct fxgmac_pdata *pdata)
 			      REG_MII_EXT_ANALOG_CFG2_VALUE);
 
 	cfg_r32(pdata, REG_PCI_SUB_VENDOR_ID, &value);
-	if (value == AISTONEID_137D1D05_ADJUST_SI) {
+	if (value == NIC_PCI_SUBSYSTEMID_FOR_AISTONE) {
 		fxgmac_write_ephy_reg(pdata, REG_MII_EXT_ADDR,
 				      REG_MII_EXT_ANALOG_CFG8);
 		fxgmac_write_ephy_reg(pdata, REG_MII_EXT_DATA,
@@ -4101,6 +4179,14 @@ void fxgmac_release_phy(struct fxgmac_pdata *pdata)
 				pdata, REG_MII_EXT_DATA,
 				REG_MII_EXT_COMMON_LED_BLINK_CFG_SOLUTION2);
 		}
+	}
+
+	cfg_r8(pdata, REG_PCI_REVID, &revid);
+	if (revid == YT6801_NTO_VER) {
+		fxgmac_read_ephy_reg(pdata, REG_MII_CTRL1000, &value);
+		value = FXGMAC_SET_REG_BITS(value, PHY_MII_CTRL1000_MS_PREF_POS,
+					    PHY_MII_CTRL1000_MS_PREF_LEN, 1);
+		fxgmac_write_ephy_reg(pdata, REG_MII_CTRL1000, value);
 	}
 #endif
 }
@@ -4984,39 +5070,15 @@ static void fxgmac_config_powerdown(struct fxgmac_pdata *pdata,
 		fxgmac_write_ephy_reg(pdata, REG_MII_EXT_DATA, 0x00);
 	}
 
-#if FXGMAC_WOL_FEATURE_ENABLED
-	fxgmac_config_wol(pdata, wol);
-#endif
-#if FXGMAC_AOE_FEATURE_ENABLED
-	/* use default arp offloading feature */
-	fxgmac_update_aoe_ipv4addr(pdata, (u8 *)NULL);
-	fxgmac_enable_arp_offload(pdata);
-#endif
-
-#if FXGMAC_NS_OFFLOAD_ENABLED
-	/* pls do not change the seq below */
-	fxgmac_update_ns_offload_ipv6addr(pdata, FXGMAC_NS_IFA_GLOBAL_UNICAST);
-	fxgmac_update_ns_offload_ipv6addr(pdata, FXGMAC_NS_IFA_LOCAL_LINK);
-	fxgmac_enable_ns_offload(pdata);
-#endif
-
 #if FXGMAC_PM_WPI_READ_FEATURE_ENABLED
 	fxgmac_enable_wake_packet_indication(pdata, 1);
 #endif
 	/* Enable MAC Rx TX */
-#ifdef FXGMAC_WOL_INTEGRATED_WOL_PARAMETER
-	if (1) {
-#else
 	if (magic_en || remote_pattern_en || offloadcount) {
-#endif
 		regval = readreg(pdata->pAdapter, pdata->mac_regs + MAC_CR);
 		regval = FXGMAC_SET_REG_BITS(regval, MAC_CR_RE_POS,
 					     MAC_CR_RE_LEN, 1);
-#if defined(FXGMAC_AOE_FEATURE_ENABLED) || defined(FXGMAC_NS_OFFLOAD_ENABLED)
-		if (pdata->hw_feat.aoe) {
-#else
 		if (offloadcount) {
-#endif
 			regval = FXGMAC_SET_REG_BITS(regval, MAC_CR_TE_POS,
 						     MAC_CR_TE_LEN, 1);
 		}
@@ -5035,6 +5097,14 @@ static void fxgmac_config_powerdown(struct fxgmac_pdata *pdata,
 	regval = FXGMAC_SET_REG_BITS(regval, MAC_PMT_STA_PWRDWN_POS,
 				     MAC_PMT_STA_PWRDWN_LEN, 1);
 	writereg(pdata->pAdapter, regval, pdata->mac_regs + MAC_PMT_STA);
+
+	/* set bypass pcie reset  */
+	regval = readreg(pdata->pAdapter, pdata->base_mem + SYS_RESET_REG);
+	regval = FXGMAC_SET_REG_BITS(regval,
+				     SYS_RESET_PRESET_ENABLE_SYS_RST_N_POS,
+				     SYS_RESET_PRESET_ENABLE_SYS_RST_N_LEN, 0);
+	regval = FXGMAC_SET_REG_BITS(regval, SYS_RESET_POS, SYS_RESET_LEN, 0);
+	writereg(pdata->pAdapter, regval, pdata->base_mem + SYS_RESET_REG);
 
 	DPRINTK("fxgmac_config_powerdown callout, reg=0x%08x\n", regval);
 }
@@ -5474,6 +5544,20 @@ static void fxgmac_esd_restore_pcie_cfg(struct fxgmac_pdata *pdata)
 }
 #endif
 
+static int fxgmac_hw_reset(struct fxgmac_pdata *pdata)
+{
+	u32 regval;
+
+	/* Issue a CHIP reset */
+	regval = readreg(pdata->pAdapter, pdata->base_mem + SYS_RESET_REG);
+	DPRINTK("CHIP_RESET 0x%x\n", regval);
+	/* reset, self-clear, if read it again, it still set 1. */
+	regval = FXGMAC_SET_REG_BITS(regval, SYS_RESET_POS, SYS_RESET_LEN, 1);
+	writereg(pdata->pAdapter, regval, pdata->base_mem + SYS_RESET_REG);
+
+	return 0;
+}
+
 static int fxgmac_hw_exit(struct fxgmac_pdata *pdata)
 {
 	u32 regval;
@@ -5497,19 +5581,14 @@ static int fxgmac_hw_exit(struct fxgmac_pdata *pdata)
 	}
 #endif
 
-	/* Issue a CHIP reset */
-	regval = readreg(pdata->pAdapter, pdata->base_mem + SYS_RESET_REG);
-	DPRINTK("CHIP_RESET 0x%x\n", regval);
-	/* reg152c  bit31 1->reset, self-clear, if read it again, it still set 1. */
-	regval = FXGMAC_SET_REG_BITS(regval, SYS_RESET_POS, SYS_RESET_LEN, 1);
-	writereg(pdata->pAdapter, regval, pdata->base_mem + SYS_RESET_REG);
-
+	fxgmac_hw_reset(pdata);
 	usleep_range_ex(pdata->pAdapter, 9000, 10000);
 
 	/* bypass pcie reset */
 	regval = readreg(pdata->pAdapter, pdata->base_mem + SYS_RESET_REG);
-	regval = FXGMAC_SET_REG_BITS(regval, SYS_RESET_BYPASS_POS,
-				     SYS_RESET_BYPASS_LEN, 0);
+	regval = FXGMAC_SET_REG_BITS(regval,
+				     SYS_RESET_PRESET_ENABLE_SYS_RST_N_POS,
+				     SYS_RESET_PRESET_ENABLE_SYS_RST_N_LEN, 1);
 	regval = FXGMAC_SET_REG_BITS(regval, SYS_RESET_POS, SYS_RESET_LEN, 0);
 	writereg(pdata->pAdapter, regval, pdata->base_mem + SYS_RESET_REG);
 
@@ -5554,6 +5633,7 @@ static int fxgmac_pcie_init(struct fxgmac_pdata *pdata, bool ltr_en,
 {
 	u32 regval = 0;
 	u32 deviceid = 0;
+	u32 subsystem_id = 0;
 
 	cfg_r32(pdata, REG_PCI_LINK_CTRL, &regval);
 	if (PCI_LINK_CTRL_L1_STATUS == (pdata->pcie_link_status & 0x02) &&
@@ -5566,6 +5646,7 @@ static int fxgmac_pcie_init(struct fxgmac_pdata *pdata, bool ltr_en,
 		cfg_w32(pdata, REG_PCI_LINK_CTRL, regval);
 	}
 
+	cfg_r32(pdata, REG_PCI_SUB_VENDOR_ID, &subsystem_id);
 	regval = FXGMAC_SET_REG_BITS(0, LTR_IDLE_ENTER_REQUIRE_POS,
 				     LTR_IDLE_ENTER_REQUIRE_LEN,
 				     LTR_IDLE_ENTER_REQUIRE);
@@ -5593,10 +5674,18 @@ static int fxgmac_pcie_init(struct fxgmac_pdata *pdata, bool ltr_en,
 	if (ltr_en) {
 		regval = FXGMAC_SET_REG_BITS(regval, LTR_CTRL_EN_POS,
 					     LTR_CTRL_EN_LEN, 1);
-		regval = FXGMAC_SET_REG_BITS(regval,
-					     LTR_CTRL_IDLE_THRE_TIMER_POS,
-					     LTR_CTRL_IDLE_THRE_TIMER_LEN,
-					     LTR_CTRL_IDLE_THRE_TIMER_VAL);
+		if (subsystem_id == NIC_PCI_SUBSYSTEMID_FOR_MS_LTR ||
+		    subsystem_id == NIC_PCI_SUBSYSTEMID_FOR_NON_MS_LTR) {
+			regval = FXGMAC_SET_REG_BITS(regval,
+						     LTR_CTRL_IDLE_THRE_TIMER_POS,
+						     LTR_CTRL_IDLE_THRE_TIMER_LEN,
+						     LTR_CTRL_IDLE_THRE_TIMER_VAL_LOW_POWER);
+		} else {
+			regval = FXGMAC_SET_REG_BITS(regval,
+						     LTR_CTRL_IDLE_THRE_TIMER_POS,
+						     LTR_CTRL_IDLE_THRE_TIMER_LEN,
+						     LTR_CTRL_IDLE_THRE_TIMER_VAL);
+		}
 	} else {
 		regval = FXGMAC_SET_REG_BITS(regval, LTR_CTRL_EN_POS,
 					     LTR_CTRL_EN_LEN, 0);
@@ -5630,14 +5719,16 @@ static int fxgmac_pcie_init(struct fxgmac_pdata *pdata, bool ltr_en,
 	/*fuxi nto adjust sigdet threshold*/
 	cfg_r8(pdata, REG_PCI_REVID, &regval);
 	cfg_r16(pdata, REG_PCI_DEVICE_ID, &deviceid);
-	if (YT6801_NTO_VER == regval && PCI_DEVICE_ID_FUXI == deviceid) {
+	if (regval == YT6801_NTO_VER && deviceid == PCI_DEVICE_ID_FUXI) {
 		regval =
 			readreg(pdata->pAdapter, pdata->base_mem + MGMT_SIGDET);
 		regval = FXGMAC_SET_REG_BITS(regval, MGMT_SIGDET_POS,
 					     MGMT_SIGDET_LEN, MGMT_SIGDET_55MV);
 		writereg(pdata->pAdapter, regval,
 			 pdata->base_mem + MGMT_SIGDET);
+	}
 
+	if (deviceid == PCI_DEVICE_ID_FUXI) {
 		regval = readreg(pdata->pAdapter,
 				 pdata->base_mem + MGMT_SIGDET_DEGLITCH);
 		regval = FXGMAC_SET_REG_BITS(regval,
@@ -5773,9 +5864,60 @@ static void fxgmac_trigger_pcie(struct fxgmac_pdata *pdata, u32 code)
 	writereg(pdata->pAdapter, code, pdata->base_mem + REG_PCIE_TRIGGER);
 }
 
+static void fxgmac_force_led_state(struct fxgmac_pdata *pdata, u32 state)
+{
+	u32 regval = 0, force_mode = 0;
+
+	switch (state) {
+	case FXGMAC_LED_FORCE_INACTIVE:
+		fxgmac_config_led_under_active(pdata);
+		return;
+	case FXGMAC_LED_FORCE_ACTIVE:
+		force_mode = REG_MII_EXT_COMMON_LED_CFG_LED_FORCE_MODE1;
+		break;
+	case FXGMAC_LED_FORCE_ON:
+		force_mode = REG_MII_EXT_COMMON_LED_CFG_LED_FORCE_ON;
+		break;
+	case FXGMAC_LED_FORCE_OFF:
+		force_mode = REG_MII_EXT_COMMON_LED_CFG_LED_FORCE_OFF;
+		break;
+	default:
+		return;
+	}
+
+	regval = FXGMAC_SET_REG_BITS(regval,
+				     REG_MII_EXT_COMMON_LED_CFG_LED0_FORCE_EN_POS,
+				     REG_MII_EXT_COMMON_LED_CFG_LED0_FORCE_EN_LEN,
+				     REG_MII_EXT_COMMON_LED_CFG_LED_FORCE_EN);
+	regval = FXGMAC_SET_REG_BITS(regval,
+				     REG_MII_EXT_COMMON_LED_CFG_LED1_FORCE_EN_POS,
+				     REG_MII_EXT_COMMON_LED_CFG_LED1_FORCE_EN_LEN,
+				     REG_MII_EXT_COMMON_LED_CFG_LED_FORCE_EN);
+	regval = FXGMAC_SET_REG_BITS(regval,
+				     REG_MII_EXT_COMMON_LED_CFG_LED2_FORCE_EN_POS,
+				     REG_MII_EXT_COMMON_LED_CFG_LED2_FORCE_EN_LEN,
+				     REG_MII_EXT_COMMON_LED_CFG_LED_FORCE_EN);
+	regval = FXGMAC_SET_REG_BITS(regval,
+				     REG_MII_EXT_COMMON_LED_CFG_LED0_FORCE_MODE_POS,
+				     REG_MII_EXT_COMMON_LED_CFG_LED0_FORCE_MODE_LEN,
+				     force_mode);
+	regval = FXGMAC_SET_REG_BITS(regval,
+				     REG_MII_EXT_COMMON_LED_CFG_LED1_FORCE_MODE_POS,
+				     REG_MII_EXT_COMMON_LED_CFG_LED1_FORCE_MODE_LEN,
+				     force_mode);
+	regval = FXGMAC_SET_REG_BITS(regval,
+				     REG_MII_EXT_COMMON_LED_CFG_LED2_FORCE_MODE_POS,
+				     REG_MII_EXT_COMMON_LED_CFG_LED2_FORCE_MODE_LEN,
+				     force_mode);
+	fxgmac_write_ephy_reg(pdata, REG_MII_EXT_ADDR,
+			      REG_MII_EXT_COMMON_LED_CFG);
+	fxgmac_write_ephy_reg(pdata, REG_MII_EXT_DATA, regval);
+}
+
 void fxgmac_init_hw_ops(struct fxgmac_hw_ops *hw_ops)
 {
 	hw_ops->init = fxgmac_hw_init;
+	hw_ops->reset = fxgmac_hw_reset;
 	hw_ops->exit = fxgmac_hw_exit;
 	hw_ops->save_nonstick_reg = fxgmac_save_nonstick_reg;
 	hw_ops->restore_nonstick_reg = fxgmac_restore_nonstick_reg;
@@ -5917,6 +6059,7 @@ void fxgmac_init_hw_ops(struct fxgmac_hw_ops *hw_ops)
 	/*For phy write /read*/
 	hw_ops->reset_phy = fxgmac_reset_phy;
 	hw_ops->release_phy = fxgmac_release_phy;
+	hw_ops->retrain_phy_idle_error = fxgmac_retrain_phy_idle_error;
 	hw_ops->get_ephy_state = fxgmac_get_ephy_state;
 	hw_ops->write_ephy_reg = fxgmac_write_ephy_reg;
 	hw_ops->read_ephy_reg = fxgmac_read_ephy_reg;
@@ -5964,9 +6107,16 @@ void fxgmac_init_hw_ops(struct fxgmac_hw_ops *hw_ops)
 	hw_ops->write_oob = fxgmac_efuse_write_oob;
 	hw_ops->write_led = fxgmac_efuse_write_led;
 	hw_ops->write_led_config = fxgmac_write_led_setting_to_efuse;
+
+	hw_ops->force_led_state = fxgmac_force_led_state;
+	hw_ops->phy_eee_feature = fxgmac_phy_eee_feature;
+	hw_ops->phy_downgrade_feature = fxgmac_phy_downgrade_feature;
+	hw_ops->phy_downgrade_retry_limit = fxgmac_phy_downgrade_retry_limit;
+	hw_ops->phy_fast_linkdown_feature = fxgmac_phy_fast_linkdown_feature;
+	hw_ops->phy_mdix_status = fxgmac_phy_mdix_status;
+	hw_ops->phy_set_mdix_ctrl = fxgmac_set_mdix_ctrl;
 	hw_ops->read_led_config = fxgmac_read_led_setting_from_efuse;
 
-	/*  */
 	hw_ops->pcie_init = fxgmac_pcie_init;
 	hw_ops->trigger_pcie = fxgmac_trigger_pcie;
 }

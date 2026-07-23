@@ -305,7 +305,7 @@ unsigned int fxgmac_get_netdev_ip4addr(struct fxgmac_pdata *pdata)
 		ipval = (unsigned int)ifa->ifa_address;
 
 		DPRINTK("%s, netdev %s IPv4 address %pI4, mask: %pI4\n",
-			__FUNCTION__, ifa->ifa_label, &ifa->ifa_address,
+			__func__, ifa->ifa_label, &ifa->ifa_address,
 			&ifa->ifa_mask);
 	}
 	rcu_read_unlock();
@@ -341,11 +341,11 @@ unsigned char *fxgmac_get_netdev_ip6addr(struct fxgmac_pdata *pdata,
 
 	if (ifa_flag & FXGMAC_NS_IFA_GLOBAL_UNICAST)
 		DPRINTK("%s FXGMAC_NS_IFA_GLOBAL_UNICAST is set, %x\n",
-			__FUNCTION__, ifa_flag);
+			__func__, ifa_flag);
 
 	if (ifa_flag & FXGMAC_NS_IFA_LOCAL_LINK)
 		DPRINTK("%s FXGMAC_NS_IFA_LOCAL_LINK is set, %x\n",
-			__FUNCTION__, ifa_flag);
+			__func__, ifa_flag);
 
 	rcu_read_lock();
 	i6dev = __in6_dev_get(netdev);
@@ -369,7 +369,7 @@ unsigned char *fxgmac_get_netdev_ip6addr(struct fxgmac_pdata *pdata,
 
 	if (err)
 		DPRINTK("%s get ipv6 addr failed, use default.\n",
-			__FUNCTION__);
+			__func__);
 
 	return err ? NULL : ipval;
 }
@@ -1394,7 +1394,7 @@ int fxgmac_start(struct fxgmac_pdata *pdata)
 {
 	struct fxgmac_hw_ops *hw_ops = &pdata->hw_ops;
 	unsigned int pcie_low_power = PCIE_LP_ASPM_LTR;
-	u8 deviceid;
+	u8 revid;
 	int ret;
 
 	if (netif_msg_drv(pdata))
@@ -1430,12 +1430,10 @@ int fxgmac_start(struct fxgmac_pdata *pdata)
 
 	hw_ops->reset_phy(pdata);
 	hw_ops->release_phy(pdata);
-	cfg_r8(pdata, REG_PCI_REVID, &deviceid);
+	cfg_r8(pdata, REG_PCI_REVID, &revid);
 	hw_ops->pcie_init(pdata, pcie_low_power & PCIE_LP_ASPM_LTR,
-			  pcie_low_power & PCIE_LP_ASPM_L1SS,
-			  (deviceid != YT6801_NTO_VER) ?
-				  true :
-					(pcie_low_power & PCIE_LP_ASPM_L1),
+			  ((revid == YT6801_NTO_VER) || (revid == YT6801_ECO1_VER)) ? false : pcie_low_power & PCIE_LP_ASPM_L1SS,
+			  ((revid == YT6801_NTO_VER) || (revid == YT6801_ECO1_VER)) ? false : pcie_low_power & PCIE_LP_ASPM_L1,
 			  pcie_low_power & PCIE_LP_ASPM_L0S);
 #ifdef FXGMAC_ASPM_ENABLED
 	if (pdata->expansion.aspm_work_active || pdata->expansion.aspm_en) {
@@ -1453,9 +1451,7 @@ int fxgmac_start(struct fxgmac_pdata *pdata)
 		DPRINTK("fxgmac hw init error.\n");
 		return ret;
 	}
-#ifdef FXGMAC_PHY_SLEEP_ENABLE
-	hw_ops->enable_phy_sleep(pdata);
-#endif
+
 	fxgmac_napi_enable(pdata, 1);
 
 	ret = fxgmac_request_irqs(pdata);
@@ -1477,8 +1473,8 @@ int fxgmac_start(struct fxgmac_pdata *pdata)
 	fxgmac_schedule_loopback_work(pdata);
 #endif
 
-	if (pdata->expansion.recover_phy_state)
-		fxgmac_set_phy_link_ksettings(pdata);
+	/*  we should do phy setting here. */
+	fxgmac_set_phy_link_ksettings(pdata);
 
 	hw_ops->led_under_active(pdata);
 	pdata->expansion.dev_state = FXGMAC_DEV_START;
@@ -1620,10 +1616,51 @@ void fxgmac_net_powerup(struct fxgmac_pdata *pdata)
 			pdata->expansion.powerstate);
 }
 
+#if FXGMAC_NS_OFFLOAD_ENABLED
+static void fxgmac_update_ns_offload_ipv6addr(struct fxgmac_pdata *pdata,
+					      unsigned int param)
+{
+	struct net_device *netdev = pdata->netdev;
+	struct fxgmac_hw_ops *hw_ops = &pdata->hw_ops;
+	unsigned char addr_buf[5][16];
+	unsigned char *remote_addr = (unsigned char *)&addr_buf[0][0];
+	unsigned char *solicited_addr = (unsigned char *)&addr_buf[1][0];
+	unsigned char *target_addr1 = (unsigned char *)&addr_buf[2][0];
+	unsigned char *mac_addr = (unsigned char *)&addr_buf[4][0];
+
+	/* get ipv6 addr from net device */
+	if (fxgmac_get_netdev_ip6addr(pdata, target_addr1, solicited_addr,
+				     (FXGMAC_NS_IFA_LOCAL_LINK | FXGMAC_NS_IFA_GLOBAL_UNICAST) & param) == NULL) {
+		DPRINTK("%s, get net device ipv6 addr with err and ignore NS offload.\n", __func__);
+		return;
+	}
+
+	DPRINTK("%s, Get net device binary IPv6 ok, local-link=%pI6\n",
+		__func__, target_addr1);
+	DPRINTK("%s, Get net device binary IPv6 ok, solicited =%pI6\n",
+		__func__, solicited_addr);
+
+	memcpy(mac_addr, netdev->dev_addr, netdev->addr_len);
+	DPRINTK("%s, Get net device MAC addr ok, ns_tab idx=%d, %02x:%02x:%02x:%02x:%02x:%02x\n",
+		__func__, pdata->expansion.ns_offload_tab_idx, mac_addr[0],
+		mac_addr[1], mac_addr[2], mac_addr[3], mac_addr[4],
+		mac_addr[5]);
+
+	memset(remote_addr, 0, 16);
+	hw_ops->set_ns_offload(pdata, pdata->expansion.ns_offload_tab_idx++,
+			       remote_addr, solicited_addr, target_addr1,
+			       target_addr1, mac_addr);
+	if (pdata->expansion.ns_offload_tab_idx >= 2)
+		pdata->expansion.ns_offload_tab_idx = 0;
+}
+#endif
+
 void fxgmac_net_powerdown(struct fxgmac_pdata *pdata, unsigned int wol)
 {
 	struct net_device *netdev = pdata->netdev;
 	struct fxgmac_hw_ops *hw_ops = &pdata->hw_ops;
+	u32 magic_en, pattern_en;
+	u32 offload_count = 0;
 	u32 val;
 
 	if (netif_msg_drv(pdata))
@@ -1670,8 +1707,25 @@ void fxgmac_net_powerdown(struct fxgmac_pdata *pdata, unsigned int wol)
 			pdata->expansion.powerstate);
 	}
 
+	if (FXGMAC_AOE_FEATURE_ENABLED) {
+		/* use default arp offloading feature */
+		hw_ops->set_arp_offload(pdata, (u8 *)NULL);
+		hw_ops->enable_arp_offload(pdata);
+		offload_count++;
+	}
+	if (FXGMAC_NS_OFFLOAD_ENABLED) {
+		hw_ops->enable_ns_offload(pdata);
+		/* pls do not change the seq below */
+		fxgmac_update_ns_offload_ipv6addr(pdata,
+						  FXGMAC_NS_IFA_GLOBAL_UNICAST |
+						  FXGMAC_NS_IFA_LOCAL_LINK);
+		offload_count++;
+	}
+	magic_en = wol & WAKE_MAGIC;
+	pattern_en = wol & (WAKE_ARP | WAKE_UCAST | WAKE_MCAST | WAKE_BCAST);
+	fxgmac_config_wol(pdata, wol);
 	/* set mac to lowpower mode and enable wol accordingly */
-	hw_ops->config_power_down(pdata, wol);
+	hw_ops->config_power_down(pdata, offload_count, magic_en, pattern_en);
 
 	/* handle vfs if it is envolved */
 
@@ -1680,7 +1734,7 @@ void fxgmac_net_powerdown(struct fxgmac_pdata *pdata, unsigned int wol)
 	fxgmac_free_rx_data(pdata);
 
 	/* Close the phy when not enable any wakeup */
-	if (!wol)
+	if (!wol && !offload_count)
 		hw_ops->reset_phy(pdata);
 	if (netif_msg_drv(pdata))
 		DPRINTK("fxgmac_net_powerdown callout, powerstate=%ld.\n",
@@ -3088,8 +3142,8 @@ void fxgmac_dev_xmit(struct fxgmac_channel *channel)
 		/* Enable CRC and Pad Insertion */
 		dma_desc->desc3 = FXGMAC_SET_REG_BITS_LE(
 			dma_desc->desc3, TX_NORMAL_DESC3_CPC_POS,
-			TX_NORMAL_DESC3_CPC_LEN, 0);
-
+			TX_NORMAL_DESC3_CPC_LEN,
+			TX_NORMAL_DESC3_CPC_CRC_PADDING);
 		/* Enable HW CSUM */
 		if (csum)
 			dma_desc->desc3 = FXGMAC_SET_REG_BITS_LE(
@@ -3235,8 +3289,6 @@ static int fxgmac_dev_read(struct fxgmac_channel *channel)
 	u32 ipce, iphe, rxparser;
 	unsigned int err, etlt;
 
-	static unsigned int cnt_incomplete;
-
 	desc_data = FXGMAC_GET_DESC_DATA(ring, ring->cur);
 	dma_desc = desc_data->dma_desc;
 	pkt_info = &ring->pkt_info;
@@ -3296,17 +3348,17 @@ static int fxgmac_dev_read(struct fxgmac_channel *channel)
 			pkt_info->attributes,
 			RX_PACKET_ATTRIBUTES_INCOMPLETE_POS,
 			RX_PACKET_ATTRIBUTES_INCOMPLETE_LEN, 1);
-		cnt_incomplete++;
-		if (cnt_incomplete < 2 && netif_msg_rx_status(pdata))
+		pdata->cnt_incomplete++;
+		if (pdata->cnt_incomplete < 2 && netif_msg_rx_status(pdata))
 			DPRINTK("dev_read NOT last desc,pkt incomplete yet,%u\n",
-				cnt_incomplete);
+				pdata->cnt_incomplete);
 
 		return 0;
 	}
-	if ((cnt_incomplete) && netif_msg_rx_status(pdata))
+	if (pdata->cnt_incomplete && netif_msg_rx_status(pdata))
 		DPRINTK("dev_read rx back to normal and incomplete cnt=%u\n",
-			cnt_incomplete);
-	cnt_incomplete = 0; //when back to normal, reset cnt
+			pdata->cnt_incomplete);
+	pdata->cnt_incomplete = 0; //when back to normal, reset cnt
 
 	/* This is the last of the data for this pkt_info */
 	pkt_info->attributes = FXGMAC_SET_REG_BITS(

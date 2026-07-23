@@ -53,7 +53,7 @@ struct fxgmac_ring;
 struct fxgmac_pdata;
 struct fxgmac_channel;
 
-#define FXGMAC_DRV_VERSION "1.0.31"
+#define FXGMAC_DRV_VERSION "1.0.34"
 
 #define PCIE_LP_ASPM_L0S                    1
 #define PCIE_LP_ASPM_L1                     2
@@ -153,9 +153,9 @@ struct fxgmac_channel;
 /* Linux driver disable MISC Interrupt */
 #define FXGMAC_MISC_INT_HANDLE_FEATURE_ENABLED 0
 
-#define FXGMAC_ESD_RESTORE_PCIE_CFG
+#define FXGMAC_TX_PAUSE_ENABLED 0
 
-#define FXGMAC_WOL_INTEGRATED_WOL_PARAMETER
+#define FXGMAC_ESD_RESTORE_PCIE_CFG
 
 #define FXGMAC_LINK_SPEED_CHECK_PHY_LINK
 
@@ -591,7 +591,6 @@ typedef struct fxgmac_pdata_of_platform {
 	struct napi_struct napi_misc;
 	int misc_irq;
 #endif
-	u8 recover_phy_state;
 	char misc_irq_name[IFNAMSIZ + 32];
 	bool phy_link;
 	bool fxgmac_test_tso_flag;
