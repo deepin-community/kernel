@@ -108,6 +108,17 @@ void fxgmac_set_phy_link_ksettings(struct fxgmac_pdata *pdata)
 	pdata->phy_duplex = pdata->expansion.pre_phy_duplex;
 	pdata->phy_autoeng = pdata->expansion.pre_phy_autoneg;
 
+	/* In this old architecture, the PHY reset will eventually be done in
+	 * phy_config or fxgmac_phy_force_mode.
+	 */
+#ifdef FXGMAC_DOWNGRADE_DISABLED
+	hw_ops->phy_downgrade_feature(pdata, 0);
+#endif
+
+#ifdef FXGMAC_PHY_SLEEP_ENABLED
+	hw_ops->enable_phy_sleep(pdata);
+#endif
+
 	if (pdata->phy_autoeng ||
 	    (!pdata->phy_autoeng && pdata->phy_speed == SPEED_1000))
 		hw_ops->phy_config(pdata);
@@ -289,6 +300,7 @@ static void fxgmac_phy_link_poll(struct timer_list *t)
 {
 	struct fxgmac_pdata *pdata =
 		from_timer(pdata, t, expansion.phy_poll_tm);
+	u8 revid;
 
 	if (!pdata->netdev) {
 		DPRINTK("fxgmac_phy_timer polling with NULL netdev %lx\n",
@@ -304,6 +316,9 @@ static void fxgmac_phy_link_poll(struct timer_list *t)
 	{
 		mod_timer(&pdata->expansion.phy_poll_tm, jiffies + HZ / 2);
 		fxgmac_phy_update_link(pdata->netdev);
+		cfg_r8(pdata, REG_PCI_REVID, &revid);
+		if (revid == YT6801_NTO_VER)
+			pdata->hw_ops.retrain_phy_idle_error(pdata);
 	} else {
 		DPRINTK("%s powerstate changed, %ld, netdev=%lx, tm=%lx\n",
 			__func__, pdata->expansion.powerstate,
