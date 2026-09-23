@@ -33,7 +33,7 @@ jobs:
           make -j$(nproc)
 
   build-arm64-kernel:
-    runs-on: [self-hosted, linux, ARM64]
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v3
       - name: "Install Deps"
@@ -44,5 +44,5 @@ jobs:
       - name: "Compile kernel"
         run: |
           # .config
-          make deepin_arm64_desktop_defconfig
-          make -j$(nproc)
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- deepin_arm64_desktop_defconfig
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc)
