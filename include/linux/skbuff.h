@@ -997,8 +997,6 @@ struct sk_buff {
 	__u16			tc_index;	/* traffic control index */
 #endif
 
-	u16			alloc_cpu;
-
 	union {
 		__wsum		csum;
 		struct {
@@ -1050,6 +1048,8 @@ struct sk_buff {
 #endif
 
 	); /* end headers group */
+
+	u16			alloc_cpu;
 
 	DEEPIN_KABI_RESERVE(1)
 	DEEPIN_KABI_RESERVE(2)
