@@ -1880,11 +1880,17 @@ static int __key_unlink_begin(struct key *keyring, struct key *key,
 {
 	const struct keyring_index *index;
 	struct assoc_array_edit *edit;
+	const void *object;
 
 	BUG_ON(*_edit != NULL);
 	index = keyring_key_to_index(key);
 	if (WARN_ON_ONCE(!index))
 		return -ENOMEM;
+
+	object = assoc_array_find(&keyring->keys, &keyring_assoc_array_ops,
+				  &key->index_key);
+	if (!object || keyring_ptr_to_key(object) != key)
+		return -ENOENT;
 
 #ifdef CONFIG_KEYP
 	edit = assoc_array_delete(&((struct key_struct *)(keyring->name_link.prev))->keys,
