@@ -74,7 +74,5 @@ source "drivers/staging/fieldbus/Kconfig"
 
 source "drivers/staging/qlge/Kconfig"
 
-source "drivers/staging/vme_user/Kconfig"
-
 source "drivers/staging/phytium-npu/Kconfig"
 endif # STAGING
