@@ -61,7 +61,6 @@ available subsections can be seen below.
    w1
    rapidio/index
    s390-drivers
-   vme
    80211/index
    uio-howto
    firmware/index
