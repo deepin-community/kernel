@@ -265,7 +265,19 @@ int swap_writepage(struct page *page, struct writeback_control *wbc)
 	 * corruption due to other zero swap entries seeing concurrent updates.
 	 */
 	if (is_folio_zero_filled(folio)) {
+		swp_entry_t entry = folio->swap;
+		long nr_pages = folio_nr_pages(folio);
+		long i;
+
 		swap_zeromap_folio_set(folio);
+
+		/*
+		 * The folio may have been stored in zswap before and dirtied
+		 * again while it stayed in the swap cache. Drop the old copy,
+		 * or zswap writeback would bring it back into the swap cache.
+		 */
+		for (i = 0; i < nr_pages; i++)
+			zswap_invalidate(swp_entry(swp_type(entry), swp_offset(entry) + i));
 		folio_unlock(folio);
 		return 0;
 	} else {
