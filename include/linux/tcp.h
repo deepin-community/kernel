@@ -451,6 +451,8 @@ struct tcp_sock {
 
 	u32 rcv_ooopack; /* Received out-of-order packets, for tcpinfo */
 
+	u32 rcv_collapse_credit; /* memory queued since last collapse */
+
 /* TCP-specific MTU probe information. */
 	struct {
 		u32		  probe_seq_start;
