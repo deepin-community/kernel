@@ -2245,7 +2245,10 @@ void selinux_policy_commit(struct selinux_load_state *load_state)
 		selinux_complete_init();
 	}
 
-	/* Free the old policy */
+	/*
+	 * Free the old policy.  The grace period must also precede the AVC
+	 * flush (see avc_compute_av()); do not convert to call_rcu().
+	 */
 	synchronize_rcu();
 #ifdef CONFIG_IEE_SELINUX_P
 	/*
@@ -3124,7 +3127,9 @@ int security_set_bools(u32 len, int *values)
 	/*
 	 * Free the conditional portions of the old policydb
 	 * that were copied for the new policy, and the oldpolicy
-	 * structure itself but not what it references.
+	 * structure itself but not what it references.  The grace
+	 * period must also precede the AVC flush (see avc_compute_av());
+	 * do not convert to call_rcu().
 	 */
 	synchronize_rcu();
 #ifdef CONFIG_IEE_SELINUX_P
