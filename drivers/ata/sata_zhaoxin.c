@@ -72,7 +72,7 @@ static struct ata_port_operations zx_base_ops = {
 
 static struct ata_port_operations zx_ops = {
 	.inherits		= &zx_base_ops,
-	.hardreset		= zx_hardreset,
+	.reset.hardreset	= zx_hardreset,
 	.scr_read		= zx_scr_read,
 	.scr_write		= zx_scr_write,
 };
