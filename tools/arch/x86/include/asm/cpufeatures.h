@@ -475,6 +475,11 @@
 #define X86_FEATURE_FAST_CPPC		(21*32 + 5) /* AMD Fast CPPC */
 /* VIA/Cyrix/Centaur-defined CPU features, CPUID level 0xC0000006, word 22 */
 #define X86_FEATURE_ZXPAUSE		(22*32+ 0) /* ZHAOXIN ZXPAUSE */
+/*
+ * Upstream defines X86_FEATURE_ZEN6 as (3*32+6). That bit is still
+ * X86_FEATURE_P3 in this kernel, so use a free bit in this word.
+ */
+#define X86_FEATURE_ZEN6		(21*32+7) /* CPU based on Zen6 microarchitecture */
 
 /*
  * BUG word(s)
