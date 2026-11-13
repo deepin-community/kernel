@@ -984,6 +984,9 @@ extern unsigned int wmark_step_size;
 int get_wmark_step_value(void);
 #endif
 
+/* Flags that mean GFP_ATOMIC */
+#define ALLOC_MASK_ATOMIC (ALLOC_NON_BLOCK|ALLOC_MIN_RESERVE)
+
 enum ttu_flags;
 struct tlbflush_unmap_batch;
 
