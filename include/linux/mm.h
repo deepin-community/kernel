@@ -10,6 +10,7 @@
 #include <linux/mmzone.h>
 #include <linux/rbtree.h>
 #include <linux/atomic.h>
+#include <linux/jump_label.h>
 #include <linux/debug_locks.h>
 #include <linux/mm_types.h>
 #include <linux/mmap_lock.h>
@@ -1673,14 +1674,23 @@ static inline int page_zone_id(struct page *page)
 	return (page->flags >> ZONEID_PGSHIFT) & ZONEID_MASK;
 }
 
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+/* Node 0 is the only possible memory node when this key is enabled. */
+DECLARE_STATIC_KEY_FALSE(numa_single_node_fastpath);
+#endif
+
 #ifdef NODE_NOT_IN_PAGE_FLAGS
 extern int page_to_nid(const struct page *page);
 #else
 static inline int page_to_nid(const struct page *page)
 {
-	struct page *p = (struct page *)page;
+	struct page *p = PF_POISONED_CHECK((struct page *)page);
 
-	return (PF_POISONED_CHECK(p)->flags >> NODES_PGSHIFT) & NODES_MASK;
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+	if (static_branch_unlikely(&numa_single_node_fastpath))
+		return 0;
+#endif
+	return (p->flags >> NODES_PGSHIFT) & NODES_MASK;
 }
 #endif
 
@@ -1895,11 +1905,25 @@ static inline void page_kasan_tag_reset(struct page *page) { }
 
 static inline struct zone *page_zone(const struct page *page)
 {
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL) && \
+	defined(NODE_NOT_IN_PAGE_FLAGS)
+	if (static_branch_unlikely(&numa_single_node_fastpath)) {
+		PF_POISONED_CHECK((struct page *)page);
+		return &NODE_DATA(0)->node_zones[page_zonenum(page)];
+	}
+#endif
 	return &NODE_DATA(page_to_nid(page))->node_zones[page_zonenum(page)];
 }
 
 static inline pg_data_t *page_pgdat(const struct page *page)
 {
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL) && \
+	defined(NODE_NOT_IN_PAGE_FLAGS)
+	if (static_branch_unlikely(&numa_single_node_fastpath)) {
+		PF_POISONED_CHECK((struct page *)page);
+		return NODE_DATA(0);
+	}
+#endif
 	return NODE_DATA(page_to_nid(page));
 }
 

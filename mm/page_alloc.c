@@ -4432,6 +4432,10 @@ static inline bool prepare_alloc_pages(gfp_t gfp_mask, unsigned int order,
 		unsigned int *alloc_flags)
 {
 	ac->highest_zoneidx = gfp_zone(gfp_mask);
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+	if (static_branch_unlikely(&numa_single_node_fastpath))
+		preferred_nid = 0;
+#endif
 	ac->zonelist = node_zonelist(preferred_nid, gfp_mask);
 	ac->nodemask = nodemask;
 	ac->migratetype = gfp_migratetype(gfp_mask);
