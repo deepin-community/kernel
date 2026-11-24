@@ -77,6 +77,12 @@ ifdef INSTALL_MOD_STRIP
 
 ifeq ($(INSTALL_MOD_STRIP),1)
 strip-option := --strip-debug
+# llvm-strip fails the install when --discard-locals hits a symbol that
+# a relocation still names; GNU strip keeps it, so limit the option to
+# binutils.
+ifneq ($(shell $(STRIP) --version 2>/dev/null | grep -qs '^GNU strip' && echo y),)
+strip-option += --discard-locals
+endif
 else
 strip-option := $(INSTALL_MOD_STRIP)
 endif
