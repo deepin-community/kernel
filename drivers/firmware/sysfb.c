@@ -221,4 +221,4 @@ unlock_mutex:
 }
 
 /* must execute after PCI subsystem for EFI quirks */
-fs_initcall(sysfb_init);
+device_initcall(sysfb_init);
