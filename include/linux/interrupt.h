@@ -132,7 +132,8 @@ struct irqaction {
 	unsigned long		thread_mask;
 	const char		*name;
 	struct proc_dir_entry	*dir;
-	struct callback_head	thread_dtor;
+	/* Fits in the existing cacheline-alignment padding. */
+	DEEPIN_KABI_BROKEN_INSERT(struct callback_head thread_dtor)
 } ____cacheline_internodealigned_in_smp;
 
 extern irqreturn_t no_action(int cpl, void *dev_id);
