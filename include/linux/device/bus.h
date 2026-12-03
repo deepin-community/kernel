@@ -69,6 +69,10 @@ struct fwnode_handle;
  * @driver_override:	Set to true if this bus supports the driver_override
  *			mechanism, which allows userspace to force a specific
  *			driver to bind to a device via a sysfs attribute.
+ * @need_parent_lock:	Lock the parent when probing/removing devices on
+ *			this bus, unless need_parent_lock_for_dev overrides it.
+ * @need_parent_lock_for_dev: Optional per-device override. Devices
+ *			returning true must hold a reference to their parent.
  *
  * A bus is a channel between the processor and one or more devices. For the
  * purposes of the device model, all devices are connected via a bus, even if
@@ -112,9 +116,10 @@ struct bus_type {
 	const struct iommu_ops *iommu_ops;
 
 	bool driver_override;
+	bool need_parent_lock;
 
 	DEEPIN_KABI_USE(1, BUS_TYPE_KABI_IRQ_GET_AFFINITY)
-	DEEPIN_KABI_RESERVE(2)
+	DEEPIN_KABI_USE(2, bool (*need_parent_lock_for_dev)(const struct device *dev))
 	DEEPIN_KABI_RESERVE(3)
 	DEEPIN_KABI_RESERVE(4)
 };

@@ -88,9 +88,6 @@ int subsys_virtual_register(struct bus_type *subsys,
  * If "name" is specified, the uevent will contain it in
  * the DEVTYPE variable.
  *
- * @need_parent_lock:	When probing or removing a device of this type,
- *			driver core should lock the device's parent. Note that
- *			the device must hold a reference to its parent.
  */
 struct device_type {
 	const char *name;
@@ -101,7 +98,6 @@ struct device_type {
 	void (*release)(struct device *dev);
 
 	const struct dev_pm_ops *pm;
-	bool need_parent_lock;
 };
 
 /**
