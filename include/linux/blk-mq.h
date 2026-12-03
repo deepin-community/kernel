@@ -530,11 +530,10 @@ struct blk_mq_tag_set {
 
 	struct mutex		tag_list_lock;
 	struct list_head	tag_list;
-	spinlock_t		quiesce_lock;
-	unsigned int		quiesce_depth;
 	struct srcu_struct	*srcu;
 
-	DEEPIN_KABI_RESERVE(1)
+	/* Keep srcu and following fields at their original offsets. */
+	DEEPIN_KABI_USE_SPLIT(1, spinlock_t quiesce_lock, unsigned int quiesce_depth)
 	DEEPIN_KABI_RESERVE(2)
 	DEEPIN_KABI_RESERVE(3)
 	DEEPIN_KABI_RESERVE(4)
