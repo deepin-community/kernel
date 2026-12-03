@@ -926,8 +926,8 @@ struct sk_buff {
 	__u8			active_extensions;
 #endif
 
-	/* Fields enclosed in headers group are copied
-	 * using a single memcpy() in __copy_skb_header()
+	/* Fields enclosed in headers group are copied by __copy_skb_header();
+	 * alloc_cpu is the KABI exception and keeps the destination's value.
 	 */
 	struct_group(headers,
 
@@ -997,6 +997,8 @@ struct sk_buff {
 	__u16			tc_index;	/* traffic control index */
 #endif
 
+	u16			alloc_cpu;
+
 	union {
 		__wsum		csum;
 		struct {
@@ -1048,8 +1050,6 @@ struct sk_buff {
 #endif
 
 	); /* end headers group */
-
-	u16			alloc_cpu;
 
 	DEEPIN_KABI_RESERVE(1)
 	DEEPIN_KABI_RESERVE(2)

@@ -1376,6 +1376,9 @@ EXPORT_SYMBOL(napi_consume_skb);
 
 static void __copy_skb_header(struct sk_buff *new, const struct sk_buff *old)
 {
+	const size_t tail_offset = offsetof(struct sk_buff, csum) -
+				   offsetof(struct sk_buff, headers);
+
 	new->tstamp		= old->tstamp;
 	/* We do not copy old->sk */
 	new->dev		= old->dev;
@@ -1389,7 +1392,13 @@ static void __copy_skb_header(struct sk_buff *new, const struct sk_buff *old)
 	 */
 	new->queue_mapping = old->queue_mapping;
 
-	memcpy(&new->headers, &old->headers, sizeof(new->headers));
+	/* alloc_cpu belongs to the new skb; copy around it. */
+	memcpy(&new->headers, &old->headers,
+	       offsetof(struct sk_buff, alloc_cpu) -
+	       offsetof(struct sk_buff, headers));
+	memcpy((u8 *)&new->headers + tail_offset,
+	       (const u8 *)&old->headers + tail_offset,
+	       sizeof(new->headers) - tail_offset);
 	CHECK_SKB_FIELD(protocol);
 	CHECK_SKB_FIELD(csum);
 	CHECK_SKB_FIELD(hash);
