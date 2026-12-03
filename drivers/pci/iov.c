@@ -153,6 +153,22 @@ resource_size_t pci_iov_resource_size(struct pci_dev *dev, int resno)
 	return dev->sriov->barsz[resno - PCI_IOV_RESOURCES];
 }
 
+/*
+ * Keep the legacy VF0 cache populated for modules built against this KABI.
+ * Core PCI code continues to read the per-VF config as appropriate.
+ */
+static void pci_read_vf_config_legacy(struct pci_dev *virtfn)
+{
+	struct pci_sriov *iov = virtfn->physfn->sriov;
+
+	pci_read_config_dword(virtfn, PCI_CLASS_REVISION, &iov->class);
+	pci_read_config_byte(virtfn, PCI_HEADER_TYPE, &iov->hdr_type);
+	pci_read_config_word(virtfn, PCI_SUBSYSTEM_VENDOR_ID,
+			     &iov->subsystem_vendor);
+	pci_read_config_word(virtfn, PCI_SUBSYSTEM_ID,
+			     &iov->subsystem_device);
+}
+
 int pci_iov_sysfs_link(struct pci_dev *dev,
 		struct pci_dev *virtfn, int id)
 {
@@ -280,6 +296,8 @@ static struct pci_dev *pci_iov_scan_device(struct pci_dev *dev, int id,
 	virtfn->physfn = pci_dev_get(dev);
 	virtfn->no_command_memory = 1;
 
+	if (id == 0)
+		pci_read_vf_config_legacy(virtfn);
 
 	rc = pci_setup_device(virtfn);
 	if (rc) {
