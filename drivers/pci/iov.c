@@ -280,7 +280,6 @@ static struct pci_dev *pci_iov_scan_device(struct pci_dev *dev, int id,
 	virtfn->physfn = pci_dev_get(dev);
 	virtfn->no_command_memory = 1;
 
-
 	rc = pci_setup_device(virtfn);
 	if (rc) {
 		pci_dev_put(dev);
