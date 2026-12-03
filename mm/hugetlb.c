@@ -6498,7 +6498,7 @@ vm_fault_t hugetlb_fault(struct mm_struct *mm, struct vm_area_struct *vma,
 
 	entry = huge_ptep_get(ptep);
 	if (huge_pte_none_mostly(entry)) {
-		if (is_pte_marker(entry)) {
+		if (!huge_pte_none(entry) && is_pte_marker(entry)) {
 			pte_marker marker =
 				pte_marker_get(pte_to_swp_entry(entry));
 
