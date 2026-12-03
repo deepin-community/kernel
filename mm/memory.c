@@ -5934,6 +5934,7 @@ void __vma_start_write(struct vm_area_struct *vma, long mm_lock_seq)
 	 * we should use WRITE_ONCE() for cleanliness and to keep KCSAN happy.
 	 */
 	WRITE_ONCE(vma->vm_lock_seq, mm_lock_seq);
+	WRITE_ONCE(vma->vm_lock_seq_legacy, (int)mm_lock_seq);
 
 	if (locked) {
 		bool detached;
