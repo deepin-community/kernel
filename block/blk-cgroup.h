@@ -22,6 +22,7 @@
 
 struct blkcg_gq;
 struct blkg_policy_data;
+struct blkg_punt_work;
 
 
 /* percpu_counter batch for blkg_[rw]stats, per-cpu drift doesn't matter */
@@ -82,9 +83,12 @@ struct blkcg_gq {
 #ifdef CONFIG_BLK_CGROUP_PUNT_BIO
 	spinlock_t			async_bio_lock;
 	struct bio_list			async_bios;
-	struct work_struct		async_bio_work;
 #endif
-	struct work_struct		free_work;
+	/* Keep the original layout for modules; runtime punt work is separate. */
+	union {
+		struct work_struct	async_bio_work;
+		struct work_struct	free_work;
+	};
 
 	atomic_t			use_delay;
 	atomic64_t			delay_nsec;
@@ -94,7 +98,11 @@ struct blkcg_gq {
 
 	struct rcu_head			rcu_head;
 
+#ifdef CONFIG_BLK_CGROUP_PUNT_BIO
+	DEEPIN_KABI_USE(1, struct blkg_punt_work *punt_work)
+#else
 	DEEPIN_KABI_RESERVE(1)
+#endif
 	DEEPIN_KABI_RESERVE(2)
 	DEEPIN_KABI_RESERVE(3)
 	DEEPIN_KABI_RESERVE(4)
