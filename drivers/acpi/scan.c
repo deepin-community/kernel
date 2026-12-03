@@ -17,7 +17,7 @@
 #include <linux/kthread.h>
 #include <linux/dmi.h>
 #include <linux/dma-map-ops.h>
-#include <linux/pci.h>
+#include DEEPIN_KABI_HIDE_INCLUDE(<linux/pci.h>)
 #include <linux/platform_data/x86/apple.h>
 #include <linux/pgtable.h>
 #include <linux/crc32.h>
