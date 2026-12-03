@@ -102,7 +102,8 @@ struct inet_frag_queue {
 	u8			tstamp_type;
 	__u8			flags;
 	u16			max_size;
-	unsigned int		truesize;
+	/* Occupies the existing four-byte padding before fqdir on amd64. */
+	DEEPIN_KABI_BROKEN_INSERT(unsigned int truesize)
 	struct fqdir		*fqdir;
 	struct rcu_head		rcu;
 
