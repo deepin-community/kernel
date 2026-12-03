@@ -18,24 +18,28 @@ static const struct pmu_event pmu_events__test_soc_cpu[] = {
 		.desc = "L3 cache access, read",
 		.topic = "cache",
 		.long_desc = "Attributable Level 3 cache access, read",
+		.pmu = "default_core",
 	},
 	{
 		.name = "segment_reg_loads.any",
 		.event = "event=0x6,period=200000,umask=0x80",
 		.desc = "Number of segment register loads",
 		.topic = "other",
+		.pmu = "default_core",
 	},
 	{
 		.name = "dispatch_blocked.any",
 		.event = "event=0x9,period=200000,umask=0x20",
 		.desc = "Memory cluster signals to block micro-op dispatch for any reason",
 		.topic = "other",
+		.pmu = "default_core",
 	},
 	{
 		.name = "eist_trans",
 		.event = "event=0x3a,period=200000,umask=0x0",
 		.desc = "Number of Enhanced Intel SpeedStep(R) Technology (EIST) transitions",
 		.topic = "other",
+		.pmu = "default_core",
 	},
 	{
 		.name = "uncore_hisi_ddrc.flux_wcmd",
@@ -98,12 +102,14 @@ static const struct pmu_event pmu_events__test_soc_cpu[] = {
 		.event = "event=0x8a",
 		.desc = "L1 BTB Correction",
 		.topic = "branch",
+		.pmu = "default_core",
 	},
 	{
 		.name = "bp_l2_btb_correct",
 		.event = "event=0x8b",
 		.desc = "L2 BTB Correction",
 		.topic = "branch",
+		.pmu = "default_core",
 	},
 	{
 		.name = 0,
