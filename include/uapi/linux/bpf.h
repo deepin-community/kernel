@@ -6571,6 +6571,7 @@ struct bpf_link_info {
 			__u32 count; /* in/out: kprobe_multi function count */
 			__u32 flags;
 		} kprobe_multi;
+#ifndef __GENKSYMS__
 		struct {
 			__aligned_u64 path;
 			__aligned_u64 offsets;
@@ -6581,6 +6582,7 @@ struct bpf_link_info {
 			__u32 flags;
 			__u32 pid;
 		} uprobe_multi;
+#endif
 		struct {
 			__u32 type; /* enum bpf_perf_event_type */
 			__u32 :32;
