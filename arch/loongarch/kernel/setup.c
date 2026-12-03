@@ -75,6 +75,7 @@ DEFINE_STATIC_KEY_FALSE(cpu_crc32_support);
 DEFINE_STATIC_KEY_FALSE(cpu_ual_support);
 struct loongson_board_info b_info;
 static const char dmi_empty_string[] = "        ";
+extern void crc3way_table_init(void);
 
 /*
  * Setup information
@@ -99,8 +100,10 @@ static void __init cpu_features_init(void)
 {
 	if (cpu_has_crc32)
 		static_branch_enable(&cpu_crc32_support);
-	if (cpu_has_ual)
+	if (cpu_has_ual) {
 		static_branch_enable(&cpu_ual_support);
+	}
+	crc3way_table_init();
 }
 
 void __init arch_cpu_finalize_init(void)
