@@ -117,6 +117,13 @@ static bool blkcg_policy_enabled(struct request_queue *q,
 	return pol && test_bit(pol->plid, q->blkcg_pols);
 }
 
+#ifdef CONFIG_BLK_CGROUP_PUNT_BIO
+struct blkg_punt_work {
+	struct work_struct work;
+	struct blkcg_gq *blkg;
+};
+#endif
+
 static void blkg_free_workfn(struct work_struct *work)
 {
 	struct blkcg_gq *blkg = container_of(work, struct blkcg_gq,
@@ -126,7 +133,10 @@ static void blkg_free_workfn(struct work_struct *work)
 
 #ifdef CONFIG_BLK_CGROUP_PUNT_BIO
 	/* It may have been queued for bios which an earlier run has taken */
-	cancel_work_sync(&blkg->async_bio_work);
+	if (blkg->punt_work) {
+		cancel_work_sync(&blkg->punt_work->work);
+		kfree(blkg->punt_work);
+	}
 #endif
 
 	/*
@@ -216,8 +226,9 @@ static struct workqueue_struct *blkcg_punt_bio_wq;
 
 static void blkg_async_bio_workfn(struct work_struct *work)
 {
-	struct blkcg_gq *blkg = container_of(work, struct blkcg_gq,
-					     async_bio_work);
+	struct blkg_punt_work *punt = container_of(work, struct blkg_punt_work,
+						    work);
+	struct blkcg_gq *blkg = punt->blkg;
 	struct bio_list bios = BIO_EMPTY_LIST;
 	struct bio *bio;
 	struct blk_plug plug;
@@ -259,7 +270,7 @@ void blkcg_punt_bio_submit(struct bio *bio)
 		spin_lock(&blkg->async_bio_lock);
 		bio_list_add(&blkg->async_bios, bio);
 		spin_unlock(&blkg->async_bio_lock);
-		queue_work(blkcg_punt_bio_wq, &blkg->async_bio_work);
+		queue_work(blkcg_punt_bio_wq, &blkg->punt_work->work);
 		blkg_put(blkg);
 	} else {
 		/* never bounce for the root cgroup */
@@ -340,7 +351,12 @@ static struct blkcg_gq *blkg_alloc(struct blkcg *blkcg, struct gendisk *disk,
 #ifdef CONFIG_BLK_CGROUP_PUNT_BIO
 	spin_lock_init(&blkg->async_bio_lock);
 	bio_list_init(&blkg->async_bios);
-	INIT_WORK(&blkg->async_bio_work, blkg_async_bio_workfn);
+	blkg->punt_work = kzalloc_node(sizeof(*blkg->punt_work),
+				       gfp_mask, disk->queue->node);
+	if (!blkg->punt_work)
+		goto out_put_queue;
+	blkg->punt_work->blkg = blkg;
+	INIT_WORK(&blkg->punt_work->work, blkg_async_bio_workfn);
 #endif
 
 	u64_stats_init(&blkg->iostat.sync);
@@ -372,6 +388,10 @@ out_free_pds:
 	while (--i >= 0)
 		if (blkg->pd[i])
 			blkcg_policy[i]->pd_free_fn(blkg->pd[i]);
+#ifdef CONFIG_BLK_CGROUP_PUNT_BIO
+	kfree(blkg->punt_work);
+out_put_queue:
+#endif
 	blk_put_queue(disk->queue);
 out_free_iostat:
 	free_percpu(blkg->iostat_cpu);
