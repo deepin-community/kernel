@@ -2159,7 +2159,29 @@ struct folio *vma_alloc_folio(gfp_t gfp, int order, struct vm_area_struct *vma,
 	pgoff_t ilx;
 	struct page *page;
 
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+	if (static_branch_unlikely(&numa_single_node_fastpath) &&
+	    !current->mempolicy && !vma->vm_policy &&
+	    vma_is_anonymous(vma) &&
+	    !(IS_ENABLED(CONFIG_TRANSPARENT_HUGEPAGE) &&
+	      order == HPAGE_PMD_ORDER)) {
+		page = __alloc_pages(gfp | __GFP_COMP, order, 0, NULL);
+		return page_rmappable_folio(page);
+	}
+#endif
+
 	pol = get_vma_policy(vma, addr, order, &ilx);
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+	/* Preserve non-reclaiming first attempts for preferred-many and PMD THP. */
+	if (static_branch_unlikely(&numa_single_node_fastpath) &&
+	    pol->mode != MPOL_PREFERRED_MANY &&
+	    !(IS_ENABLED(CONFIG_TRANSPARENT_HUGEPAGE) &&
+	      order == HPAGE_PMD_ORDER)) {
+		page = __alloc_pages(gfp | __GFP_COMP, order, 0, NULL);
+		mpol_cond_put(pol);
+		return page_rmappable_folio(page);
+	}
+#endif
 	page = alloc_pages_mpol(gfp | __GFP_COMP, order,
 				pol, ilx, numa_node_id());
 	mpol_cond_put(pol);
@@ -2184,6 +2206,15 @@ EXPORT_SYMBOL(vma_alloc_folio);
 struct page *alloc_pages(gfp_t gfp, unsigned int order)
 {
 	struct mempolicy *pol = &default_policy;
+
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+	/* Preserve the non-reclaiming first attempt for preferred-many. */
+	if (static_branch_unlikely(&numa_single_node_fastpath) &&
+	    (in_interrupt() || (gfp & __GFP_THISNODE) ||
+	     !current->mempolicy ||
+	     current->mempolicy->mode != MPOL_PREFERRED_MANY))
+		return __alloc_pages(gfp, order, 0, NULL);
+#endif
 
 	/*
 	 * No reference counting needed for current->mempolicy
@@ -2280,6 +2311,16 @@ unsigned long alloc_pages_bulk_array_mempolicy(gfp_t gfp,
 	struct mempolicy *pol = &default_policy;
 	nodemask_t *nodemask;
 	int nid;
+
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+	/* Preserve the non-reclaiming first attempt for preferred-many. */
+	if (static_branch_unlikely(&numa_single_node_fastpath) &&
+	    (in_interrupt() || (gfp & __GFP_THISNODE) ||
+	     !current->mempolicy ||
+	     current->mempolicy->mode != MPOL_PREFERRED_MANY))
+		return __alloc_pages_bulk(gfp, 0, NULL,
+					  nr_pages, NULL, page_array);
+#endif
 
 	if (!in_interrupt() && !(gfp & __GFP_THISNODE))
 		pol = get_task_policy(current);

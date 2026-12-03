@@ -1268,6 +1268,24 @@ static int __try_online_node(int nid, bool set_node_online)
 	if (node_online(nid))
 		return 0;
 
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+	/*
+	 * page_to_nid() and page_zone() are folded to node 0 while the
+	 * single-node fast path is active, so onlining another node would
+	 * make them return the wrong node.  The fast path is only enabled
+	 * when node 0 is the only possible node, which already prevents
+	 * this; fail closed rather than corrupt state if it ever changes.
+	 * The key cannot be disabled here because this runs under
+	 * mem_hotplug_lock(), while static_branch_disable() takes
+	 * cpu_hotplug_lock().
+	 */
+	if (nid != 0 && static_branch_unlikely(&numa_single_node_fastpath)) {
+		WARN_ONCE(1, "NUMA: refusing to online node %d with the single-node fastpath active\n",
+			  nid);
+		return -EINVAL;
+	}
+#endif
+
 	pgdat = hotadd_init_pgdat(nid);
 	if (!pgdat) {
 		pr_err("Cannot online node %d due to NULL pgdat\n", nid);
