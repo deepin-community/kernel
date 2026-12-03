@@ -751,10 +751,15 @@ struct vm_area_struct {
 	 * which on 64-bit will not overflow in practice.
 	 */
 	/* Flag to indicate areas detached from the mm->mm_mt tree */
-	DEEPIN_KABI_BROKEN_REMOVE(bool detached)
+	bool detached;
 
-	long vm_lock_seq;
-	DEEPIN_KABI_BROKEN_REMOVE(struct vma_lock *vm_lock)
+	/*
+	 * KABI: keep the old int at this offset for the genksyms view; the
+	 * runtime long sequence lives in reserve slot 2.
+	 */
+	DEEPIN_KABI_BROKEN_REPLACE(int vm_lock_seq, int vm_lock_seq_legacy)
+	/* KABI: dead pointer slot retained so no later member moves. */
+	struct vma_lock *vm_lock;
 #endif
 
 	/*
@@ -807,17 +812,28 @@ struct vm_area_struct {
 	struct vma_numab_state *numab_state;	/* NUMA Balancing state */
 #endif
 	struct vm_userfaultfd_ctx vm_userfaultfd_ctx;
+	/*
+	 * KABI: slots 1/2 hold vm_refcnt and the runtime long; tail members
+	 * would change sizeof() and the genksyms view, and cacheline alignment
+	 * would change both too.
+	 */
 #ifdef CONFIG_PER_VMA_LOCK
-	/* Unstable RCU readers are allowed to read this. */
-	DEEPIN_KABI_BROKEN_INSERT(refcount_t vm_refcnt ____cacheline_aligned_in_smp)
+	DEEPIN_KABI_USE(1, refcount_t vm_refcnt)
+	DEEPIN_KABI_USE(2, long vm_lock_seq)
+#else
+	DEEPIN_KABI_RESERVE(1)
+	DEEPIN_KABI_RESERVE(2)
+#endif
+	DEEPIN_KABI_RESERVE(3)
+	DEEPIN_KABI_RESERVE(4)
+
+	/*
+	 * KABI: lockdep needs this storage; hide it from genksyms and place it
+	 * after the reserve block so baseline offsets do not move.
+	 */
 #ifdef CONFIG_DEBUG_LOCK_ALLOC
 	DEEPIN_KABI_BROKEN_INSERT(struct lockdep_map vmlock_dep_map)
 #endif
-#endif
-	DEEPIN_KABI_RESERVE(1)
-	DEEPIN_KABI_RESERVE(2)
-	DEEPIN_KABI_RESERVE(3)
-	DEEPIN_KABI_RESERVE(4)
 } __randomize_layout;
 
 #ifdef CONFIG_NUMA
@@ -947,7 +963,8 @@ struct mm_struct {
 		 * Can be read with ACQUIRE semantics if not holding write
 		 * mmap_lock.
 		 */
-		long mm_lock_seq;
+		/* KABI: the old int's padding keeps the long at the same offset. */
+		DEEPIN_KABI_BROKEN_REPLACE(int mm_lock_seq, long mm_lock_seq)
 #endif
 
 		unsigned long hiwater_rss; /* High-watermark of RSS usage */
