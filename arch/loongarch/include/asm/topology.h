@@ -49,6 +49,11 @@ static inline const struct cpumask *cpu_coregroup_mask(int cpu)
 #define topology_max_packages()                 (1)
 #endif
 
+static inline bool topology_is_primary_thread(unsigned int cpu)
+{
+	return cpu == cpumask_first(topology_sibling_cpumask(cpu));
+}
+
 #include <asm-generic/topology.h>
 
 static inline void arch_fix_phys_package_id(int num, u32 slot) { }
