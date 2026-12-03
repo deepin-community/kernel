@@ -10,7 +10,19 @@
  * shared outside of the drivers/base/ directory.
  *
  */
+#include <linux/device.h>
 #include <linux/notifier.h>
+
+static inline bool device_need_parent_lock(const struct device *dev)
+{
+	const struct bus_type *bus = dev->bus;
+
+	if (!bus)
+		return false;
+	if (bus->need_parent_lock_for_dev)
+		return bus->need_parent_lock_for_dev(dev);
+	return bus->need_parent_lock;
+}
 
 /**
  * struct subsys_private - structure to hold the private to the driver core portions of the bus_type/class structure.
