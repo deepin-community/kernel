@@ -736,6 +736,7 @@ struct vm_area_struct {
 	 * which on 64-bit will not overflow in practice.
 	 */
 	long vm_lock_seq;
+	DEEPIN_KABI_BROKEN_REMOVE(struct vma_lock *vm_lock)
 #endif
 
 	/*
@@ -790,7 +791,7 @@ struct vm_area_struct {
 	struct vm_userfaultfd_ctx vm_userfaultfd_ctx;
 #ifdef CONFIG_PER_VMA_LOCK
 	/* Unstable RCU readers are allowed to read this. */
-	struct vma_lock vm_lock ____cacheline_aligned_in_smp;
+	DEEPIN_KABI_BROKEN_INSERT(struct vma_lock vm_lock ____cacheline_aligned_in_smp)
 #endif
 
 
