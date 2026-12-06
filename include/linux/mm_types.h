@@ -646,6 +646,15 @@ static inline struct anon_vma_name *anon_vma_name_alloc(const char *name)
 #define VMA_LOCK_OFFSET	0x40000000
 #define VMA_REF_LIMIT	(VMA_LOCK_OFFSET - 1)
 
+/*
+ * KABI: retained only so __GENKSYMS__ can resolve the type referenced by
+ * DEEPIN_KABI_BROKEN_REMOVE(struct vma_lock *vm_lock) below.  The runtime
+ * implementation replaced this lock with the vm_refcnt refcount.
+ */
+struct vma_lock {
+	struct rw_semaphore lock;
+};
+
 struct vma_numab_state {
 	/*
 	 * Initialised as time in 'jiffies' after which VMA
@@ -730,6 +739,9 @@ struct vm_area_struct {
 	 * locked and readers would not be excluded. It is therefore a long,
 	 * which on 64-bit will not overflow in practice.
 	 */
+	/* Flag to indicate areas detached from the mm->mm_mt tree */
+	DEEPIN_KABI_BROKEN_REMOVE(bool detached)
+
 	long vm_lock_seq;
 	DEEPIN_KABI_BROKEN_REMOVE(struct vma_lock *vm_lock)
 #endif
@@ -786,9 +798,9 @@ struct vm_area_struct {
 	struct vm_userfaultfd_ctx vm_userfaultfd_ctx;
 #ifdef CONFIG_PER_VMA_LOCK
 	/* Unstable RCU readers are allowed to read this. */
-	refcount_t vm_refcnt ____cacheline_aligned_in_smp;
+	DEEPIN_KABI_BROKEN_INSERT(refcount_t vm_refcnt ____cacheline_aligned_in_smp)
 #ifdef CONFIG_DEBUG_LOCK_ALLOC
-	struct lockdep_map vmlock_dep_map;
+	DEEPIN_KABI_BROKEN_INSERT(struct lockdep_map vmlock_dep_map)
 #endif
 #endif
 
