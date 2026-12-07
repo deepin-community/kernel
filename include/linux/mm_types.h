@@ -718,7 +718,8 @@ struct vm_area_struct {
 			unsigned long vm_start;
 			unsigned long vm_end;
 		};
-		freeptr_t vm_freeptr; /* Pointer used by SLAB_TYPESAFE_BY_RCU */
+		DEEPIN_KABI_BROKEN_REMOVE(struct rcu_head vm_rcu)
+		DEEPIN_KABI_BROKEN_INSERT(freeptr_t vm_freeptr) /* Pointer used by SLAB_TYPESAFE_BY_RCU */
 	};
 
 	struct mm_struct *vm_mm;	/* The address space we belong to. */
