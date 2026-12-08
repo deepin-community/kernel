@@ -2984,6 +2984,38 @@ int write_inode_now(struct inode *inode, int sync)
 EXPORT_SYMBOL(write_inode_now);
 
 /**
+ * writeback_inode - write an inode to disk without waiting
+ * @inode: the inode to write
+ *
+ * Write an inode and its data to disk without waiting for I/O to
+ * complete. Sets I_SYNC, waiting for it if writeback is already running,
+ * so the flusher does not write the inode at the same time.
+ *
+ * Note: sets for_sync, so only for filesystems that do not rely on a later
+ * ->sync_fs() for that flag.
+ *
+ * Return: 0 on success or a negative error code.
+ */
+int writeback_inode(struct inode *inode)
+{
+	struct writeback_control wbc = {
+		.nr_to_write = LONG_MAX,
+		.sync_mode = WB_SYNC_ALL,
+		.range_start = 0,
+		.range_end = LLONG_MAX,
+		.for_sync = 1,	/* don't wait for completion */
+	};
+
+	might_sleep();
+
+	if (!mapping_can_writeback(inode->i_mapping))
+		wbc.nr_to_write = 0;
+
+	return writeback_single_inode(inode, &wbc);
+}
+EXPORT_SYMBOL_GPL(writeback_inode);
+
+/**
  * sync_inode_metadata - write an inode to disk
  * @inode: the inode to sync
  * @wait: wait for I/O to complete.
