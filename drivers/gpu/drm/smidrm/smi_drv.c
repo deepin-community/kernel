@@ -634,7 +634,7 @@ irqreturn_t smi_hdmi0_pnp_handler(int irq, void *dev_id)
 	
 	msleep(1500);
 	monitor_status = hw770_hdmi_detect(0);
-	if(!monitor_status)
+	if (!(monitor_status & SM770_HDMI_STATUS_HPD))
 	{
 		drm_kms_helper_hotplug_event(dev);
 		return IRQ_HANDLED;
@@ -700,7 +700,7 @@ irqreturn_t smi_hdmi1_pnp_handler(int irq, void *dev_id)
 	sdev = dev->dev_private;
 	msleep(1500);
 	monitor_status = hw770_hdmi_detect(1);
-	if(!monitor_status)
+	if (!(monitor_status & SM770_HDMI_STATUS_HPD))
 	{
 		drm_kms_helper_hotplug_event(dev);
 		return IRQ_HANDLED;
@@ -765,7 +765,7 @@ irqreturn_t smi_hdmi2_pnp_handler(int irq, void *dev_id)
 	sdev = dev->dev_private;
 	msleep(1500);
 	monitor_status = hw770_hdmi_detect(2);
-	if(!monitor_status)
+	if (!(monitor_status & SM770_HDMI_STATUS_HPD))
 	{
 		drm_kms_helper_hotplug_event(dev);
 		return IRQ_HANDLED;
