@@ -71,6 +71,9 @@ typedef enum{
     INDEX_HDMI2,
 } hdmi_index;
 
+/* SM770 HDMI detection returns both HPD and receiver-sense status. */
+#define SM770_HDMI_STATUS_HPD       (1U << 0)
+#define SM770_HDMI_STATUS_RXSENSE   (1U << 1)
 typedef enum{
     INDEX_DP0 = 0,
     INDEX_DP1,

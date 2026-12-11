@@ -30,10 +30,10 @@
 
 #define DRIVER_NAME		"smifb"
 #define DRIVER_DESC		"SiliconMotion GPU DRM Driver"
-#define DRIVER_DATE		"20260825"
+#define DRIVER_DATE		"20261210"
 
 #define DRIVER_MAJOR		4
-#define DRIVER_MINOR		6
+#define DRIVER_MINOR		7
 #define DRIVER_PATCHLEVEL	0
 
 #define SMIFB_CONN_LIMIT 3
@@ -137,6 +137,9 @@ static inline struct smi_plane *to_smi_plane(struct drm_plane *plane)
 struct smi_device {
 	struct drm_device *dev;
 	struct snd_card 		*card;	
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 14, 0)
+	struct pwm_chip *pwm_chip;
+#endif
 	unsigned long flags;
 
 	resource_size_t rmmio_base;

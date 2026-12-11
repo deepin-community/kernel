@@ -16,6 +16,9 @@
 /* definition of the chip-specific record */
 struct sm768chip {
 	struct snd_card *card;
+	struct smi_device *sdev;
+	bool hw_initialized;
+	bool irq_enabled;
 	int irq;
 
     int chipId;

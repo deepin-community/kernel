@@ -495,7 +495,11 @@ static void smi_crtc_mode_set_nofb(struct drm_crtc *crtc)
 		
 #ifdef USE_LT8618
 	    if((sdev->m_connector & USE_DVI) && dst_ctrl == 0){
-			hw768_lt8618TaskWork(logicalMode.x, logicalMode.y);
+			int ret = hw768_lt8618TaskWork(
+				to_smi_connector(sdev->smi_conn_tab[0]),
+				logicalMode.x, logicalMode.y);
+			if (ret)
+				DRM_ERROR("LT8618 mode configuration failed: %d\n", ret);
 		}
 #endif			
 		
@@ -851,7 +855,7 @@ free_mem:
 	return NULL;
 }
 
-void smi_HdmiDpmsSetMode(struct smi_device *sdev, struct drm_encoder *encoder, hdmi_index hdmi_index)
+static void smi_HdmiDpmsSetMode(struct smi_device *sdev, struct drm_encoder *encoder, hdmi_index hdmi_index)
 {
 	struct drm_display_mode *mode;
 	logicalMode_t logicalMode;
@@ -862,7 +866,8 @@ void smi_HdmiDpmsSetMode(struct smi_device *sdev, struct drm_encoder *encoder, h
 	struct edid * hdmi_edid= NULL;
 
 	monitor_status = hw770_hdmi_detect(hdmi_index);
-	if((monitor_status & 0x01) && !(monitor_status & 0x02)){
+	if ((monitor_status & SM770_HDMI_STATUS_HPD) &&
+	    !(monitor_status & SM770_HDMI_STATUS_RXSENSE)) {
 		crtc = encoder->crtc;
 		mode = &crtc->state->adjusted_mode;
 
@@ -1027,7 +1032,8 @@ static void smi_encoder_dpms(struct drm_encoder *encoder, int mode)
 			ddk770_swPanelPowerSequence(index, 1, index, 4);
 			if(sdev->is_hdmi[index]){
 				hdmi_ConnectStatus = ddk770_HDMI_HPD_Detect(index);
-				if((hdmi_ConnectStatus & 0x01) && !(hdmi_ConnectStatus & 0x02)){
+				if ((hdmi_ConnectStatus & SM770_HDMI_STATUS_HPD) &&
+				    !(hdmi_ConnectStatus & SM770_HDMI_STATUS_RXSENSE)) {
 					dbg_msg("dpms reset hdmi%d mode \n", index);
 					smi_HdmiDpmsSetMode(sdev, encoder, index);
 				}
@@ -1602,9 +1608,6 @@ static enum drm_connector_status smi_connector_detect(struct drm_connector
 					return connector_status_disconnected;
 			}
 
-			if (hwi2c_en)
-                ret = ddk768_edidHeaderReadMonitorExHwI2C(0);
-            else
 				ret = drm_probe_ddc(&smi_connector->adapter);
 
 			if (ret)
@@ -1631,9 +1634,6 @@ static enum drm_connector_status smi_connector_detect(struct drm_connector
 					return connector_status_disconnected;
 			}
 
-			if (hwi2c_en)
-			    ret = ddk768_edidHeaderReadMonitorExHwI2C(1);
-			else
 				ret = drm_probe_ddc(&smi_connector->adapter);	
 
 			if (ret)
@@ -1791,7 +1791,7 @@ static enum drm_connector_status smi_connector_detect(struct drm_connector
 				return connector_status_disconnected;
 			}
 
-			if(ddk770_HDMI_HPD_Detect(0))
+			if (ddk770_HDMI_HPD_Detect(0) & SM770_HDMI_STATUS_HPD)
 			{
 			    dbg_msg("detect HDMI0 connected \n");
 				//hw770_hdmi_vga_mode(0);
@@ -1819,7 +1819,7 @@ static enum drm_connector_status smi_connector_detect(struct drm_connector
 				return connector_status_disconnected;
 			}
 
-			if(ddk770_HDMI_HPD_Detect(1))
+			if (ddk770_HDMI_HPD_Detect(1) & SM770_HDMI_STATUS_HPD)
 			{
 			    dbg_msg("detect HDMI1 connected \n");
 				//hw770_hdmi_vga_mode(1);
@@ -1847,7 +1847,7 @@ static enum drm_connector_status smi_connector_detect(struct drm_connector
 				return connector_status_disconnected;
 			}
 
-			if(ddk770_HDMI_HPD_Detect(2))
+			if (ddk770_HDMI_HPD_Detect(2) & SM770_HDMI_STATUS_HPD)
 			{
 			    dbg_msg("detect HDMI2 connected \n");
 				//hw770_hdmi_vga_mode(2);

@@ -131,8 +131,13 @@ int smi_driver_load(struct drm_device *dev, unsigned long flags)
 
 	}
 
-	if((cdev->specId == SPC_SM768 || cdev->specId == SPC_SM770) && audio_en)
-			smi_audio_init(dev);
+	if ((cdev->specId == SPC_SM768 || cdev->specId == SPC_SM770) && audio_en) {
+		int audio_ret = smi_audio_init(dev);
+		if (audio_ret)
+			dev_warn(&pdev->dev,
+				 "Audio initialization failed (%d); continuing without audio\n",
+				 audio_ret);
+	}
 
 	dev->mode_config.funcs = (void *)&smi_mode_config_funcs;
 	r = smi_modeset_init(cdev);
@@ -220,17 +225,14 @@ void smi_driver_unload(struct drm_device *dev)
 	if (cdev == NULL)
 		return;
 
-	smi_modeset_fini(cdev);
-	smi_device_fini(cdev);
 
 
 #ifndef NO_AUDIO
 	if(cdev->specId == SPC_SM768 || cdev->specId == SPC_SM770)
-	{
-		if(audio_en)
 			smi_audio_remove(dev);
-    }
 #endif
+	smi_modeset_fini(cdev);
+	smi_device_fini(cdev);
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 14, 0)
 	if(cdev->specId == SPC_SM768){
 		smi_pwm_remove(dev);
