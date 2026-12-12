@@ -535,6 +535,7 @@ void inode_switch_wbs_work_fn(struct work_struct *work)
 		container_of(work, struct bdi_writeback_deepin, switch_work);
 	struct bdi_writeback *new_wb = deepin->wb;
 	struct inode_switch_wbs_context *isw, *next_isw;
+	struct backing_dev_info *bdi = new_wb->bdi;
 	struct llist_node *list;
 
 	list = llist_del_all(&deepin->switch_wbs_ctxs);
@@ -547,9 +548,12 @@ void inode_switch_wbs_work_fn(struct work_struct *work)
 
 	/*
 	 * Grab our reference to wb so that it cannot get freed under us
-	 * after we process all the isw items.
+	 * after we process all the isw items. wb_get() is a no-op for the
+	 * root wb, so also grab a reference to the bdi. That keeps the root
+	 * wb alive as well.
 	 */
 	wb_get(new_wb);
+	bdi_get(bdi);
 	/*
 	 * In addition to synchronizing among switchers, I_WB_SWITCH
 	 * tells the RCU protected stat update paths to grab the i_page
@@ -562,6 +566,7 @@ void inode_switch_wbs_work_fn(struct work_struct *work)
 	llist_for_each_entry_safe(isw, next_isw, list, list)
 		process_inode_switch_wbs(new_wb, isw);
 	wb_put(new_wb);
+	bdi_put(bdi);
 }
 
 static bool inode_prepare_wbs_switch(struct inode *inode,
