@@ -944,8 +944,8 @@ static void init_speculation_control(struct cpuinfo_x86 *c)
 	if (cpu_has(c, X86_FEATURE_SPEC_CTRL)) {
 		if (boot_cpu_data.x86_vendor == X86_VENDOR_HYGON)
 			set_cpu_cap(c, X86_FEATURE_IBRS_ENHANCED);
-		else
-			set_cpu_cap(c, X86_FEATURE_IBRS);
+
+		set_cpu_cap(c, X86_FEATURE_IBRS);
 		set_cpu_cap(c, X86_FEATURE_IBPB);
 		set_cpu_cap(c, X86_FEATURE_MSR_SPEC_CTRL);
 	}
@@ -960,8 +960,8 @@ static void init_speculation_control(struct cpuinfo_x86 *c)
 	if (cpu_has(c, X86_FEATURE_AMD_IBRS)) {
 		if (boot_cpu_data.x86_vendor == X86_VENDOR_HYGON)
 			set_cpu_cap(c, X86_FEATURE_IBRS_ENHANCED);
-		else
-			set_cpu_cap(c, X86_FEATURE_IBRS);
+
+		set_cpu_cap(c, X86_FEATURE_IBRS);
 		set_cpu_cap(c, X86_FEATURE_MSR_SPEC_CTRL);
 	}
 
