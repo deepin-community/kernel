@@ -32,12 +32,41 @@ static struct loongarch_iommu_mem {
 	bool init_failed;
 } iommu_mem;
 
+int loongarch_iommu_disable;
+EXPORT_SYMBOL(loongarch_iommu_disable);
+
+static int __init __maybe_unused la_iommu_setup(char *str)
+{
+	if (!str)
+		return -EINVAL;
+	while (*str) {
+		if (!strncmp(str, "on", 2)) {
+			loongarch_iommu_disable = 0;
+			pr_info("IOMMU enabled\n");
+		} else if (!strncmp(str, "off", 3)) {
+			loongarch_iommu_disable = 1;
+			pr_info("IOMMU disabled\n");
+		}
+		str += strcspn(str, ",");
+		while (*str == ',')
+			str++;
+	}
+	return 0;
+}
+__setup("loongarch_iommu=", la_iommu_setup);
+
 static int __init loongarch_iommu_mem_init(void)
 {
 	struct acpi_table_header *ivrs_base;
 	acpi_status status;
 	phys_addr_t phys;
 	struct page *pages;
+
+	if (!IS_ENABLED(CONFIG_LOONGARCH_IOMMU) || loongarch_iommu_disable) {
+		iommu_mem.init_failed = true;
+		pr_info("%s disabled the iommu device\n", __func__);
+		return 0;
+	}
 
 	status = acpi_get_table("IVRS", 0, &ivrs_base);
 	if (ACPI_FAILURE(status)) {
