@@ -700,6 +700,7 @@ static int egt_dp_start_training(struct egt_displayport *dp)
 				dev_err(dp->dev, "disable dpcd-tp failed\n");
 				goto err_out;
 			}
+			break;
 		default:
 			break;
 		}
