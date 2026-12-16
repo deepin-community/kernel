@@ -524,6 +524,7 @@ void egt_dc_hw_set_display_crc(struct dc_hw *hw, u8 hw_id, struct dc_hw_disp_crc
 		default:
 			break;
 		}
+		break;
 	default:
 		break;
 	}
