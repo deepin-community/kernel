@@ -4069,6 +4069,26 @@
 			NUMA balancing.
 			Allowed values are enable and disable
 
+	numa_fastpath=	[KNL,NUMA] Control the single-node page allocator
+			fast path.  Requires CONFIG_NUMA and CONFIG_JUMP_LABEL.
+			When node 0 is the only possible node with memory,
+			page_to_nid(), page_zone() and page_pgdat() use node 0
+			directly, and the allocator uses its zonelist.
+			alloc_pages() and alloc_pages_bulk_array_mempolicy()
+			skip task-policy and per-CPU NUMA node lookups for
+			policies other than MPOL_PREFERRED_MANY.
+			vma_alloc_folio() skips the policy lookup for
+			policy-free anonymous VMAs; otherwise it resolves the
+			VMA policy before skipping alloc_pages_mpol() for other
+			policies.  PMD-sized THP allocations also keep using
+			alloc_pages_mpol().
+			These exceptions preserve the original allocation
+			behavior, including the non-reclaiming first attempt.
+			Bypassed allocations do not update NUMA_INTERLEAVE_HIT;
+			allocations using the original path are counted as before.
+			Allowed values are on and off (0 and 1 are also
+			accepted), default is on.
+
 	numa_spinlock=	[NUMA, PV_OPS] Select the NUMA-aware variant
 			of spinlock. The options are:
 			auto - Enable this variant if running on a multi-node
