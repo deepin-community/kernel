@@ -11,6 +11,77 @@
 #include <sound/hda_register.h>
 #include "local.h"
 
+/*
+ * Marker for a RIRB entry that software has already consumed.  Controllers
+ * with bus->rirb_late_write set advance RIRBWP before the DMA write of the
+ * new entry becomes visible in memory, so an entry read right after RIRBWP
+ * moved may still return its previous content.  A consumed entry is
+ * overwritten with the marker to make such a read recognizable.
+ */
+#define AZX_RIRB_POISON_RES	0xdeadbeefU
+#define AZX_RIRB_POISON_RES_EX	0xffffffffU
+
+static void azx_rirb_poison(struct hdac_bus *bus, unsigned int rp)
+{
+	WRITE_ONCE(bus->rirb.buf[rp], cpu_to_le32(AZX_RIRB_POISON_RES));
+	WRITE_ONCE(bus->rirb.buf[rp + 1],
+		   cpu_to_le32(AZX_RIRB_POISON_RES_EX));
+}
+
+static bool azx_rirb_is_poison(u32 res, u32 res_ex)
+{
+	return res == AZX_RIRB_POISON_RES ||
+	       res_ex == AZX_RIRB_POISON_RES_EX;
+}
+
+/*
+ * Wait for the DMA write of a RIRB entry that RIRBWP already announces.
+ * Returns false if the entry has not arrived within 100 us.
+ */
+static bool azx_rirb_wait_for_entry(struct hdac_bus *bus, unsigned int rp,
+				    u32 *res, u32 *res_ex)
+{
+	unsigned int tries;
+
+	for (tries = 0; azx_rirb_is_poison(*res, *res_ex); tries++) {
+		if (tries >= 100) {
+			/* a written entry never has 0xffffffff as resp_ex */
+			if (*res_ex == AZX_RIRB_POISON_RES_EX)
+				return false;
+			break;
+		}
+		udelay(1);
+		*res_ex = le32_to_cpu(bus->rirb.buf[rp + 1]);
+		*res = le32_to_cpu(bus->rirb.buf[rp]);
+	}
+	if (tries)
+		dev_dbg_ratelimited(bus->dev,
+				    "RIRB entry %d arrived %d us late\n",
+				    rp >> 1, tries);
+	return true;
+}
+
+/*
+ * An entry that RIRBWP announces but that is not in memory yet is read
+ * again on the next call, for as long as the caller of the command
+ * waits for its response.  Only an entry that has not shown up one
+ * second after RIRBWP moved (never observed) is skipped; the command
+ * it belongs to times out then.
+ */
+static bool azx_rirb_skip_late_entry(struct hdac_bus *bus, unsigned int rp)
+{
+	if (!bus->rirb_late_until)
+		bus->rirb_late_until = jiffies + msecs_to_jiffies(1000);
+	if (time_before(jiffies, bus->rirb_late_until))
+		return false;
+
+	bus->rirb_late_until = 0;
+	dev_err_ratelimited(bus->dev,
+			    "RIRB entry %d not written, skipped\n",
+			    rp >> 1);
+	return true;
+}
+
 /* clear CORB read pointer properly */
 static void azx_clear_corbrp(struct hdac_bus *bus)
 {
@@ -42,6 +113,8 @@ static void azx_clear_corbrp(struct hdac_bus *bus)
  */
 void snd_hdac_bus_init_cmd_io(struct hdac_bus *bus)
 {
+	unsigned int i;
+
 	WARN_ON_ONCE(!bus->rb.area);
 
 	spin_lock_irq(&bus->reg_lock);
@@ -69,6 +142,12 @@ void snd_hdac_bus_init_cmd_io(struct hdac_bus *bus)
 	bus->rirb.buf = (__le32 *)(bus->rb.area + 2048);
 	bus->rirb.wp = bus->rirb.rp = 0;
 	memset(bus->rirb.cmds, 0, sizeof(bus->rirb.cmds));
+	if (bus->rirb_late_write) {
+		bus->rirb_late_until = 0;
+		/* an entry that is not written yet must be recognizable */
+		for (i = 0; i < AZX_MAX_RIRB_ENTRIES; i++)
+			azx_rirb_poison(bus, i << 1);
+	}
 	snd_hdac_chip_writel(bus, RIRBLBASE, (u32)bus->rirb.addr);
 	snd_hdac_chip_writel(bus, RIRBUBASE, upper_32_bits(bus->rirb.addr));
 
@@ -228,7 +307,7 @@ EXPORT_SYMBOL_GPL(snd_hdac_bus_send_cmd);
  */
 void snd_hdac_bus_update_rirb(struct hdac_bus *bus)
 {
-	unsigned int rp, wp;
+	unsigned int rp, nrp, wp;
 	unsigned int addr;
 	u32 res, res_ex;
 
@@ -240,15 +319,31 @@ void snd_hdac_bus_update_rirb(struct hdac_bus *bus)
 
 	if (wp == bus->rirb.wp)
 		return;
-	bus->rirb.wp = wp;
 
 	while (bus->rirb.rp != wp) {
-		bus->rirb.rp++;
-		bus->rirb.rp %= AZX_MAX_RIRB_ENTRIES;
+		nrp = (bus->rirb.rp + 1) % AZX_MAX_RIRB_ENTRIES;
 
-		rp = bus->rirb.rp << 1; /* an RIRB entry is 8-bytes */
+		rp = nrp << 1; /* an RIRB entry is 8-bytes */
 		res_ex = le32_to_cpu(bus->rirb.buf[rp + 1]);
 		res = le32_to_cpu(bus->rirb.buf[rp]);
+		if (bus->rirb_late_write) {
+			if (!azx_rirb_wait_for_entry(bus, rp, &res, &res_ex)) {
+				if (!azx_rirb_skip_late_entry(bus, rp)) {
+					/*
+					 * Not in memory yet: the next call reads this
+					 * entry again.
+					 */
+					return;
+				}
+				bus->rirb.rp = nrp;
+				continue;
+			}
+			/* arrived: a later late entry gets its own second */
+			bus->rirb_late_until = 0;
+			/* consumed; its content will be stale the next lap */
+			azx_rirb_poison(bus, rp);
+		}
+		bus->rirb.rp = nrp;
 		addr = res_ex & 0xf;
 		if (addr >= HDA_MAX_CODECS) {
 			dev_err(bus->dev,
@@ -269,8 +364,29 @@ void snd_hdac_bus_update_rirb(struct hdac_bus *bus)
 				res, res_ex, bus->last_cmd[addr]);
 		}
 	}
+	bus->rirb.wp = wp;
 }
 EXPORT_SYMBOL_GPL(snd_hdac_bus_update_rirb);
+
+/**
+ * snd_hdac_bus_forget_cmd - drop a command that got no response
+ * @bus: the pointer to bus object
+ * @addr: codec address
+ *
+ * Called when get_response() failed, whatever made it fail: for a driver
+ * that does not switch to the single_cmd mode after a timeout the codec
+ * would stay counted as busy and every later command to it would time out,
+ * too.  A response that arrives later is discarded in
+ * snd_hdac_bus_update_rirb() as spurious.
+ */
+void snd_hdac_bus_forget_cmd(struct hdac_bus *bus, int addr)
+{
+	spin_lock_irq(&bus->reg_lock);
+	if (bus->rirb.cmds[addr] > 0)
+		bus->rirb.cmds[addr]--;
+	spin_unlock_irq(&bus->reg_lock);
+}
+EXPORT_SYMBOL_GPL(snd_hdac_bus_forget_cmd);
 
 /**
  * snd_hdac_bus_get_response - receive a response via RIRB
