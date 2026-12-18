@@ -914,8 +914,18 @@ static int azx_rirb_get_response(struct hdac_bus *bus, unsigned int addr,
 	}
 
 	/* no fallback mechanism? */
-	if (!chip->fallback_to_single_cmd)
+	if (!chip->fallback_to_single_cmd) {
+		/*
+		 * The command is dropped by snd_hdac_bus_exec_verb_unlocked().
+		 * Without the single_cmd mode to fall back to, counted as
+		 * pending it would make every later command to the codec
+		 * time out as well.
+		 */
+		dev_err_ratelimited(chip->card->dev,
+				    "azx_get_response timeout, dropping command: last cmd=0x%08x\n",
+				    bus->last_cmd[addr]);
 		return -EIO;
+	}
 
 	/* a fatal communication error; need either to reset or to fallback
 	 * to the single_cmd mode

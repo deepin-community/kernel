@@ -1993,6 +1993,10 @@ static int azx_first_init(struct azx *chip)
 		bus->polling_mode = 1;
 		bus->not_use_interrupts = 1;
 		bus->access_sdnctl_in_dword = 1;
+		/* RIRBWP advances before the new entry is written */
+		bus->rirb_late_write = 1;
+		/* the single_cmd mode does not work on this controller */
+		chip->fallback_to_single_cmd = 0;
 		if (!chip->jackpoll_interval)
 			chip->jackpoll_interval = msecs_to_jiffies(1500);
 	}
