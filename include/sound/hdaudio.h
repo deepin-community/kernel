@@ -357,8 +357,10 @@ struct hdac_bus {
 	bool access_sdnctl_in_dword:1;  /* accessing the sdnctl register by dword */
 	bool cmd_resend:1;		/* command resend */
 	bool hygon_dword_access:1;
+	bool rirb_late_write:1;		/* RIRBWP is updated before the entry */
 
 	int poll_count;
+	unsigned long rirb_late_until;	/* when an unwritten entry is skipped */
 
 	int bdl_pos_adj;		/* BDL position adjustment */
 
@@ -399,6 +401,7 @@ void snd_hdac_codec_link_down(struct hdac_device *codec);
 int snd_hdac_bus_send_cmd(struct hdac_bus *bus, unsigned int val);
 int snd_hdac_bus_get_response(struct hdac_bus *bus, unsigned int addr,
 			      unsigned int *res);
+void snd_hdac_bus_forget_cmd(struct hdac_bus *bus, int addr);
 int snd_hdac_bus_parse_capabilities(struct hdac_bus *bus);
 
 bool snd_hdac_bus_init_chip(struct hdac_bus *bus, bool full_reset);

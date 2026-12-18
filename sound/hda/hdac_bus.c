@@ -126,6 +126,8 @@ int snd_hdac_bus_exec_verb_unlocked(struct hdac_bus *bus, unsigned int addr,
 	if (!err && res) {
 		err = bus->ops->get_response(bus, addr, res);
 		trace_hda_get_response(bus, addr, *res);
+		if (err)
+			snd_hdac_bus_forget_cmd(bus, addr);
 	}
 	return err;
 }
