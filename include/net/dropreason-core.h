@@ -3,6 +3,8 @@
 #ifndef _LINUX_DROPREASON_CORE_H
 #define _LINUX_DROPREASON_CORE_H
 
+#include <linux/deepin_kabi.h>
+
 #define DEFINE_DROP_REASON(FN, FNe)	\
 	FN(NOT_SPECIFIED)		\
 	FN(NO_SOCKET)			\
@@ -374,7 +376,7 @@ enum skb_drop_reason {
 	 * @SKB_DROP_REASON_SKB_RX_HEADROOM: accumulated receive headroom
 	 * exceeds the header-offset budget.
 	 */
-	SKB_DROP_REASON_SKB_RX_HEADROOM,
+	DEEPIN_KABI_EXTEND_ENUM(SKB_DROP_REASON_SKB_RX_HEADROOM)
 	/**
 	 * @SKB_DROP_REASON_MAX: the maximum of core drop reasons, which
 	 * shouldn't be used as a real 'reason' - only for tracing code gen
