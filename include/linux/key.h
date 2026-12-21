@@ -217,11 +217,9 @@ struct key {
 	kuid_t			uid;
 	kgid_t			gid;
 	key_perm_t		perm;		/* access permissions */
-	unsigned int		quotalen;	/* length added to quota */
-	unsigned int		datalen;	/* payload data length
-						 * - may not match RCU dereferenced payload
-						 * - payload should contain own length
-						 */
+	/* The widened runtime fields use reserve slot 1 below. */
+	DEEPIN_KABI_DEPRECATE(unsigned short, quotalen)
+	DEEPIN_KABI_DEPRECATE(unsigned short, datalen)
 	short			state;		/* Key state (+) or rejection error (-) */
 
 #ifdef KEY_DEBUGGING
@@ -282,7 +280,13 @@ struct key {
 	 * restriction.
 	 */
 	struct key_restriction *restrict_link;
-	DEEPIN_KABI_RESERVE(1)
+	DEEPIN_KABI_USE(1, struct {
+		unsigned int quotalen;	/* length added to quota */
+		unsigned int datalen;	/* payload data length
+					 * - may not match RCU dereferenced payload
+					 * - payload should contain own length
+					 */
+	})
 	DEEPIN_KABI_RESERVE(2)
 };
 
