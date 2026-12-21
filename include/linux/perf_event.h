@@ -825,6 +825,9 @@ struct perf_event {
 	u64				(*clock)(void);
 	perf_overflow_handler_t		overflow_handler;
 	void				*overflow_handler_context;
+#ifdef CONFIG_BPF_SYSCALL
+	DEEPIN_KABI_DEPRECATE(perf_overflow_handler_t, orig_overflow_handler)
+#endif
 	struct bpf_prog			*prog;
 	u64				bpf_cookie;
 
