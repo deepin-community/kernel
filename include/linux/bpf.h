@@ -1585,7 +1585,7 @@ struct bpf_prog_aux {
 	union {
 		struct work_struct work;
 		struct rcu_head	rcu;
-		struct rcu_work rwork;
+		DEEPIN_KABI_BROKEN_INSERT(struct rcu_work rwork)
 	};
 
 	DEEPIN_KABI_RESERVE(1)
