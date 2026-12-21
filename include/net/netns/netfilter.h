@@ -34,9 +34,8 @@ struct netns_nf {
 #if IS_ENABLED(CONFIG_NF_DEFRAG_IPV6)
 	unsigned int defrag_ipv6_users;
 #endif
-	unsigned int hook_base_seq;
 
-	DEEPIN_KABI_RESERVE(1)
+	DEEPIN_KABI_USE(1, unsigned int hook_base_seq)
 	DEEPIN_KABI_RESERVE(2)
 	DEEPIN_KABI_RESERVE(3)
 	DEEPIN_KABI_RESERVE(4)
