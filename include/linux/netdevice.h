@@ -2483,11 +2483,6 @@ struct net_device {
 	/* protected by rtnl_lock */
 	struct bpf_xdp_entity	xdp_state[__MAX_XDP_MODE];
 
-#ifdef CONFIG_XDP_SOCKETS
-	/** @xsk_pools: assigned AF_XDP pools, ops protected */
-	struct hlist_head	xsk_pools;
-#endif
-
 	u8 dev_addr_shadow[MAX_ADDR_LEN];
 	netdevice_tracker	linkwatch_dev_tracker;
 	netdevice_tracker	watchdog_dev_tracker;
@@ -2497,7 +2492,12 @@ struct net_device {
 	struct devlink_port	*devlink_port;
 	DEEPIN_KABI_USE(1, spinlock_t watchdog_lock)
 	DEEPIN_KABI_USE(2, bool watchdog_ref_held)
+#ifdef CONFIG_XDP_SOCKETS
+	/** @xsk_pools: assigned AF_XDP pools, ops protected */
+	DEEPIN_KABI_USE(3, struct hlist_head xsk_pools)
+#else
 	DEEPIN_KABI_RESERVE(3)
+#endif
 	DEEPIN_KABI_RESERVE(4)
 	DEEPIN_KABI_RESERVE(5)
 	DEEPIN_KABI_RESERVE(6)
