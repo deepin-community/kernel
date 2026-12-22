@@ -29,49 +29,6 @@ static int __init parse_no_stealacc(char *arg)
 }
 early_param("no-steal-acc", parse_no_stealacc);
 
-static u64 para_steal_clock(int cpu)
-{
-	u64 steal;
-	struct kvm_steal_time *src;
-	int version;
-
-	src = &per_cpu(steal_time, cpu);
-	do {
-
-		version = src->version;
-		/* Make sure that the version is read before the steal */
-		virt_rmb();
-		steal = src->steal;
-		/* Make sure that the steal is read before the next version */
-		virt_rmb();
-
-	} while ((version & 1) || (version != src->version));
-	return steal;
-}
-
-static int pv_register_steal_time(void)
-{
-	int cpu = smp_processor_id();
-	struct kvm_steal_time *st;
-	unsigned long addr;
-
-	if (!has_steal_clock)
-		return -EPERM;
-
-	st = &per_cpu(steal_time, cpu);
-	addr = per_cpu_ptr_to_phys(st);
-
-	/* The whole structure kvm_steal_time should be one page */
-	if (PFN_DOWN(addr) != PFN_DOWN(addr + sizeof(*st))) {
-		pr_warn("Illegal PV steal time addr %lx\n", addr);
-		return -EFAULT;
-	}
-
-	addr |= KVM_STEAL_PHYS_VALID;
-	kvm_hypercall2(KVM_HCALL_FUNC_NOTIFY, KVM_FEATURE_STEAL_TIME, addr);
-	return 0;
-}
-
 static u64 paravt_steal_clock(int cpu)
 {
 	int version;
@@ -207,28 +164,9 @@ static void pv_init_ipi(void)
 		panic("SWI0 IRQ request failed\n");
 }
 
-static int pv_cpu_online(unsigned int cpu)
-{
-	unsigned long flags;
-
-	local_irq_save(flags);
-	pv_register_steal_time();
-	local_irq_restore(flags);
-	return 0;
-}
-
-static int pv_cpu_down_prepare(unsigned int cpu)
-{
-	unsigned long flags;
-
-	local_irq_save(flags);
-	pv_disable_steal_time();
-	local_irq_restore(flags);
-	return 0;
-}
 #endif
 
-static bool kvm_para_available(void)
+bool kvm_para_available(void)
 {
 	int config;
 	static int hypervisor_type;
