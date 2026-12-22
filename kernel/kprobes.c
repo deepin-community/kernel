@@ -1967,13 +1967,16 @@ NOKPROBE_SYMBOL(recycle_rp_inst);
 void kprobe_flush_task(struct task_struct *tk)
 {
 	struct kretprobe_instance *ri;
+	bool need_busy;
 	struct llist_node *node;
 
 	/* Early boot, not yet initialized. */
 	if (unlikely(!kprobes_initialized))
 		return;
 
-	kprobe_busy_begin();
+	need_busy = !kprobe_running();
+	if (need_busy)
+		kprobe_busy_begin();
 
 	node = __llist_del_all(&tk->kretprobe_instances);
 	while (node) {
@@ -1983,7 +1986,8 @@ void kprobe_flush_task(struct task_struct *tk)
 		recycle_rp_inst(ri);
 	}
 
-	kprobe_busy_end();
+	if (need_busy)
+		kprobe_busy_end();
 }
 NOKPROBE_SYMBOL(kprobe_flush_task);
 
