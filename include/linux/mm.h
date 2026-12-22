@@ -833,18 +833,36 @@ static inline void vma_end_read(struct vm_area_struct *vma)
 	vma_refcount_put(vma);
 }
 
-/* WARNING! Can only be used if mmap_lock is expected to be write-locked */
-static bool __is_vma_write_locked(struct vm_area_struct *vma, long *mm_lock_seq)
+/*
+ * KAPI: keep header compatibility with callers passing int or unsigned int *
+ * for mm_lock_seq (e.g. external module conftests built with
+ * -Werror=incompatible-pointer-types). Runtime comparisons use the full long
+ * sequence; the out-parameter store follows sizeof(*(seqp)).
+ */
+static inline bool __is_vma_write_locked_seq(struct vm_area_struct *vma,
+					     void *mm_lock_seq, bool long_seq)
 {
+	long seq;
+
 	mmap_assert_write_locked(vma->vm_mm);
 
 	/*
 	 * current task is holding mmap_write_lock, both vma->vm_lock_seq and
 	 * mm->mm_lock_seq can't be concurrently modified.
 	 */
-	*mm_lock_seq = vma->vm_mm->mm_lock_seq;
-	return (vma->vm_lock_seq == *mm_lock_seq);
+	seq = vma->vm_mm->mm_lock_seq;
+	if (mm_lock_seq) {
+		if (long_seq)
+			*(long *)mm_lock_seq = seq;
+		else
+			*(unsigned int *)mm_lock_seq = (unsigned int)seq;
+	}
+	return (vma->vm_lock_seq == seq);
 }
+
+#define __is_vma_write_locked(vma, seqp) \
+	__is_vma_write_locked_seq((vma), (void *)(seqp), \
+		sizeof(*(seqp)) == sizeof(long))
 
 void __vma_start_write(struct vm_area_struct *vma, long mm_lock_seq);
 
