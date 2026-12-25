@@ -156,7 +156,7 @@ install_kernel_headers () {
 
 	# Override $CC only for cross-compiles, to not unnecessarily rebuild
 	# scripts/ including plugins, which may lead to a full kernel rebuild.
-	if [ -n "${CROSS_COMPILE}" ]; then
+	if [ "${DEB_BUILD_GNU_TYPE}" != "${DEB_HOST_GNU_TYPE}" ]; then
 		CC="${DEB_HOST_GNU_TYPE}-gcc" "${srctree}/scripts/package/install-extmod-build" "${pdir}/usr/src/linux-headers-${version}"
 	else
 		"${srctree}/scripts/package/install-extmod-build" "${pdir}/usr/src/linux-headers-${version}"
