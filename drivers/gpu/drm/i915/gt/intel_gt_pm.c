@@ -3,6 +3,7 @@
  * Copyright © 2019 Intel Corporation
  */
 
+#include <linux/kernel.h>
 #include <linux/string_helpers.h>
 #include <linux/suspend.h>
 
@@ -318,7 +319,10 @@ static void wait_for_suspend(struct intel_gt *gt)
 		intel_gt_retire_requests(gt);
 	}
 
-	intel_gt_pm_wait_for_idle(gt);
+	if (system_state >= SYSTEM_HALT && system_state <= SYSTEM_RESTART)
+		intel_wakeref_unlock_wait(&gt->wakeref);
+	else
+		intel_gt_pm_wait_for_idle(gt);
 }
 
 void intel_gt_suspend_prepare(struct intel_gt *gt)

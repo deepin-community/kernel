@@ -6,6 +6,7 @@
 
 #include <linux/dma-resv.h>
 #include <linux/highmem.h>
+#include <linux/kernel.h>
 #include <linux/sync_file.h>
 #include <linux/uaccess.h>
 
@@ -3570,6 +3571,9 @@ i915_gem_execbuffer2_ioctl(struct drm_device *dev, void *data,
 	struct drm_i915_gem_exec_object2 *exec2_list;
 	const size_t count = args->buffer_count;
 	int err;
+
+	if (system_state >= SYSTEM_HALT && system_state <= SYSTEM_RESTART)
+		return -ENODEV;
 
 	if (!check_buffer_count(count)) {
 		drm_dbg(&i915->drm, "execbuf2 with %zd buffers\n", count);
