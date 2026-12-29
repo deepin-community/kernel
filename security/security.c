@@ -12,7 +12,7 @@
 #define pr_fmt(fmt) "LSM: " fmt
 
 #include <linux/bpf.h>
-#include <linux/bpf_lsm.h>
+#include DEEPIN_KABI_HIDE_INCLUDE(<linux/bpf_lsm.h>)
 #include <linux/capability.h>
 #include <linux/dcache.h>
 #include <linux/export.h>
