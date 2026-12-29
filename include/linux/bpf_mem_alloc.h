@@ -4,6 +4,7 @@
 #define _BPF_MEM_ALLOC_H
 #include <linux/compiler_types.h>
 #include <linux/workqueue.h>
+#include <linux/deepin_kabi.h>
 
 struct bpf_mem_cache;
 struct bpf_mem_caches;
@@ -11,7 +12,7 @@ struct bpf_mem_caches;
 struct bpf_mem_alloc {
 	struct bpf_mem_caches __percpu *caches;
 	struct bpf_mem_cache __percpu *cache;
-	struct obj_cgroup *objcg;
+	DEEPIN_KABI_BROKEN_INSERT(struct obj_cgroup *objcg)
 	bool percpu;
 	struct work_struct work;
 };
