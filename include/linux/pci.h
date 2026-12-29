@@ -351,8 +351,6 @@ struct pci_dev {
 	struct pci_slot	*slot;		/* Physical slot this device is in */
 
 	unsigned int	devfn;		/* Encoded device & function index */
-	/* Bridge secondary bus number at FW/OS handoff */
-	unsigned char	fw_sec_busnr;
 	unsigned short	vendor;
 	unsigned short	device;
 	unsigned short	subsystem_vendor;
@@ -549,7 +547,8 @@ struct pci_dev {
 	/* These methods index pci_reset_fn_methods[] */
 	u8 reset_methods[PCI_NUM_RESET_METHODS]; /* In priority order */
 
-	DEEPIN_KABI_RESERVE(1)
+	/* Bridge secondary bus number at FW/OS handoff */
+	DEEPIN_KABI_USE(1, unsigned char fw_sec_busnr)
 	DEEPIN_KABI_RESERVE(2)
 	DEEPIN_KABI_RESERVE(3)
 	DEEPIN_KABI_RESERVE(4)
