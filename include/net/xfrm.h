@@ -187,14 +187,19 @@ enum xfrm_replay_mode {
 /* Full description of state of transformer. */
 struct xfrm_state {
 	possible_net_t		xs_net;
-	struct hlist_node	bydst;
-	struct hlist_node	bysrc;
-	struct hlist_node	gclist;
-	union {
+	DEEPIN_KABI_REPLACE(union {
+		struct hlist_node	gclist;
+		struct hlist_node	bydst;
+	}, struct hlist_node bydst)
+	DEEPIN_KABI_REPLACE(union {
+		struct hlist_node	dev_gclist;
+		struct hlist_node	bysrc;
+	}, struct hlist_node bysrc)
+	struct hlist_node	byspi;
+	DEEPIN_KABI_REPLACE(struct hlist_node byseq, union {
 		struct hlist_node	dev_gclist;
 		struct hlist_node	byseq;
-	};
-	struct hlist_node	byspi;
+	})
 
 	refcount_t		refcnt;
 	spinlock_t		lock;
@@ -305,8 +310,8 @@ struct xfrm_state {
 	 * interpreted by xfrm_type methods. */
 	void			*data;
 
-	DEEPIN_KABI_RESERVE(1)
-	DEEPIN_KABI_RESERVE(2)
+	/* GC membership must not overlap the destination hash nodes. */
+	DEEPIN_KABI_USE(1, 2, struct hlist_node gclist)
 	DEEPIN_KABI_RESERVE(3)
 	DEEPIN_KABI_RESERVE(4)
 };
