@@ -648,8 +648,7 @@ struct lruvec {
 #ifdef CONFIG_MEMCG
 	struct pglist_data *pgdat;
 #endif
-	struct zswap_lruvec_state zswap_lruvec_state;
-	DEEPIN_KABI_RESERVE(1)
+	DEEPIN_KABI_USE(1, struct zswap_lruvec_state zswap_lruvec_state)
 	DEEPIN_KABI_RESERVE(2)
 	DEEPIN_KABI_RESERVE(3)
 	DEEPIN_KABI_RESERVE(4)
