@@ -1049,9 +1049,7 @@ struct mm_struct {
 		 */
 		atomic_t tlb_flush_pending;
 #ifdef CONFIG_ARCH_WANT_BATCHED_UNMAP_TLB_FLUSH
-		/* See flush_tlb_batched_pending() */
-		atomic_t tlb_flush_batch_pending;
-		atomic_t tlb_flush_batch_flushed;
+		atomic_t DEEPIN_KABI_RENAME(tlb_flush_batched, tlb_flush_batch_pending);
 #endif
 		struct uprobes_state uprobes_state;
 #ifdef CONFIG_PREEMPT_RT
@@ -1126,7 +1124,11 @@ struct mm_struct {
 #else
 	DEEPIN_KABI_RESERVE(3)
 #endif
+#ifdef CONFIG_ARCH_WANT_BATCHED_UNMAP_TLB_FLUSH
+	DEEPIN_KABI_USE(4, atomic_t tlb_flush_batch_flushed)
+#else
 	DEEPIN_KABI_RESERVE(4)
+#endif
 	DEEPIN_KABI_RESERVE(5)
 	/*
 	 * The mm_cpumask needs to be at the end of mm_struct, because it
