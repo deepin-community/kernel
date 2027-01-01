@@ -45,6 +45,10 @@ static u16 section_to_node_table[NR_MEM_SECTIONS] __cacheline_aligned;
 
 int page_to_nid(const struct page *page)
 {
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+	if (static_branch_unlikely(&numa_single_node_fastpath))
+		return 0;
+#endif
 	return section_to_node_table[page_to_section(page)];
 }
 EXPORT_SYMBOL(page_to_nid);

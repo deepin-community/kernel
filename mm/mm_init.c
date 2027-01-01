@@ -33,6 +33,19 @@
 
 #include <asm/setup.h>
 
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+DEFINE_STATIC_KEY_FALSE(numa_single_node_fastpath);
+EXPORT_SYMBOL(numa_single_node_fastpath);
+
+static bool numa_fastpath_enabled __initdata = true;
+
+static int __init numa_fastpath_setup(char *str)
+{
+	return kstrtobool(str, &numa_fastpath_enabled);
+}
+early_param("numa_fastpath", numa_fastpath_setup);
+#endif /* CONFIG_NUMA && CONFIG_JUMP_LABEL */
+
 #ifdef CONFIG_DEBUG_MEMORY_INIT
 int __meminitdata mminit_loglevel;
 
@@ -2778,6 +2791,15 @@ void __init mm_core_init(void)
 	/* Initializations relying on SMP setup */
 	build_all_zonelists(NULL);
 	page_alloc_init_cpuhp();
+
+#if defined(CONFIG_NUMA) && defined(CONFIG_JUMP_LABEL)
+	/* The possible-node map is fixed by now, so no other node can appear. */
+	if (numa_fastpath_enabled && nr_node_ids == 1 &&
+	    node_state(0, N_MEMORY)) {
+		static_branch_enable(&numa_single_node_fastpath);
+		pr_info("NUMA: single-node fastpath enabled\n");
+	}
+#endif
 
 	/*
 	 * page_ext requires contiguous pages,
